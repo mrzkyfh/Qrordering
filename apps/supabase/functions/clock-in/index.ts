@@ -39,7 +39,20 @@ function requestCorsHeaders(req: Request) {
     .map((value) => value.trim())
     .filter(Boolean)
   const allowed = new Set([...defaultAllowedOrigins, ...configured])
-  if (origin && !allowed.has(origin)) return null
+  // Flutter Web memilih port localhost acak pada setiap `flutter run`
+  // (contoh :57778). Tetap batasi pengecualian ini hanya ke loopback HTTP;
+  // origin jaringan/produksi harus tercantum eksplisit di allow-list.
+  let isLoopbackDevelopment = false
+  if (origin) {
+    try {
+      const url = new URL(origin)
+      isLoopbackDevelopment = url.protocol === 'http:'
+        && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    } catch {
+      isLoopbackDevelopment = false
+    }
+  }
+  if (origin && !allowed.has(origin) && !isLoopbackDevelopment) return null
   return {
     ...(origin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}),
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',

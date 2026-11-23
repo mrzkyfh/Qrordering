@@ -39,6 +39,14 @@ class OrderSendToKitchenRequested extends OrdersEvent {
   List<Object?> get props => [orderId, outletId, printedBy];
 }
 
+class OrderQrRejectRequested extends OrdersEvent {
+  final String orderId;
+  final String reason;
+  OrderQrRejectRequested(this.orderId, this.reason);
+  @override
+  List<Object?> get props => [orderId, reason];
+}
+
 class OrderVoidRequested extends OrdersEvent {
   final String orderId;
   final String? reason;
@@ -157,6 +165,7 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
     on<OrdersRefreshRequested>(_onRefresh);
     on<OrderStatusUpdateRequested>(_onStatusUpdate);
     on<OrderSendToKitchenRequested>(_onSendToKitchen);
+    on<OrderQrRejectRequested>(_onQrReject);
     on<OrderVoidRequested>(_onVoid);
     on<OrderRefundRequested>(_onRefund);
     on<_OrdersRealtimeUpdated>(_onRealtimeUpdate);
@@ -246,6 +255,20 @@ class OrdersBloc extends Bloc<OrdersEvent, OrdersState> {
           ),
         );
       }
+    } catch (e) {
+      if (_canContinue(emit)) {
+        emit(state.copyWith(error: humanizeError(e)));
+      }
+    }
+  }
+
+  Future<void> _onQrReject(
+    OrderQrRejectRequested event,
+    Emitter<OrdersState> emit,
+  ) async {
+    try {
+      await datasource.rejectInvalidQrOrder(event.orderId, event.reason);
+      await _fetchAll(state.outletId, emit);
     } catch (e) {
       if (_canContinue(emit)) {
         emit(state.copyWith(error: humanizeError(e)));

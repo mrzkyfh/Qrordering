@@ -391,6 +391,48 @@ void main() {
 
   // ─── OrderVoidRequested ───────────────────────────────────────────────────
 
+  group('OrderQrRejectRequested', () {
+    blocTest<OrdersBloc, OrdersState>(
+      'menolak pesanan QR dengan alasan lalu memuat ulang antrean',
+      build: () {
+        when(
+          () =>
+              datasource.rejectInvalidQrOrder('order-1', 'Pesanan tidak valid'),
+        ).thenAnswer((_) async {});
+        when(
+          () => datasource.fetchActiveOrders('outlet-1'),
+        ).thenAnswer((_) async => []);
+        when(() => datasource.fetchCompletedOrders('outlet-1')).thenAnswer(
+          (_) async => [
+            _makeOrder(id: 'order-1', status: OrderStatus.cancelled),
+          ],
+        );
+        return OrdersBloc(datasource: datasource);
+      },
+      seed: () => OrdersState(
+        outletId: 'outlet-1',
+        activeOrders: [_makeOrder(id: 'order-1', status: OrderStatus.draft)],
+      ),
+      act: (bloc) =>
+          bloc.add(OrderQrRejectRequested('order-1', 'Pesanan tidak valid')),
+      expect: () => [
+        isA<OrdersState>()
+            .having((state) => state.activeOrders, 'active orders', isEmpty)
+            .having(
+              (state) => state.completedOrders.single.status,
+              'status',
+              OrderStatus.cancelled,
+            ),
+      ],
+      verify: (_) {
+        verify(
+          () =>
+              datasource.rejectInvalidQrOrder('order-1', 'Pesanan tidak valid'),
+        ).called(1);
+      },
+    );
+  });
+
   group('OrderVoidRequested', () {
     blocTest<OrdersBloc, OrdersState>(
       'void order berhasil: order hilang dari Daftar Order',

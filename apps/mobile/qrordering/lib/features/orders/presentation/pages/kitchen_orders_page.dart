@@ -184,12 +184,45 @@ class _OrderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (order.status == OrderStatus.draft) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: () {
+              final auth = context.read<AuthBloc>().state;
+              context.read<OrdersBloc>().add(
+                OrderSendToKitchenRequested(
+                  order.id,
+                  order.outletId,
+                  printedBy: auth is AuthAuthenticated ? auth.profile.id : null,
+                ),
+              );
+            },
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text('Konfirmasi & Kirim ke Dapur'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade700,
+              side: BorderSide(color: Colors.red.shade200),
+            ),
+            onPressed: () async {
+              final reason = await _showRejectQrOrderDialog(context);
+              if (reason == null || !context.mounted) return;
+              context.read<OrdersBloc>().add(
+                OrderQrRejectRequested(order.id, reason),
+              );
+            },
+            icon: const Icon(Icons.cancel_outlined),
+            label: const Text('Tolak Pesanan'),
+          ),
+        ],
+      );
+    }
     final (label, icon, nextStatus) = switch (order.status) {
-      OrderStatus.draft => (
-        'Konfirmasi & Kirim ke Dapur',
-        Icons.check_circle_outline,
-        null,
-      ),
+      OrderStatus.draft => ('Konfirmasi', Icons.check_circle_outline, null),
       OrderStatus.confirmed => (
         'Mulai Masak',
         Icons.soup_kitchen_outlined,
@@ -210,16 +243,7 @@ class _OrderAction extends StatelessWidget {
     return FilledButton.icon(
       onPressed: () {
         final bloc = context.read<OrdersBloc>();
-        if (order.status == OrderStatus.draft) {
-          final auth = context.read<AuthBloc>().state;
-          bloc.add(
-            OrderSendToKitchenRequested(
-              order.id,
-              order.outletId,
-              printedBy: auth is AuthAuthenticated ? auth.profile.id : null,
-            ),
-          );
-        } else if (nextStatus != null) {
+        if (nextStatus != null) {
           bloc.add(OrderStatusUpdateRequested(order.id, nextStatus));
         }
       },
@@ -227,6 +251,58 @@ class _OrderAction extends StatelessWidget {
       label: Text(label),
     );
   }
+}
+
+Future<String?> _showRejectQrOrderDialog(BuildContext context) async {
+  final controller = TextEditingController();
+  String reason = '';
+  final result = await showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('Tolak Pesanan QR?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pesanan akan dibatalkan dan tidak masuk ke dapur. Alasan penolakan wajib dicatat.',
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 300,
+              maxLines: 3,
+              onChanged: (value) => setState(() => reason = value.trim()),
+              decoration: const InputDecoration(
+                labelText: 'Alasan penolakan',
+                hintText:
+                    'Contoh: menu tidak tersedia atau pesanan tidak valid',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: reason.length >= 3
+                ? () => Navigator.of(dialogContext).pop(reason)
+                : null,
+            child: const Text('Tolak Pesanan'),
+          ),
+        ],
+      ),
+    ),
+  );
+  controller.dispose();
+  return result;
 }
 
 class _StatusBadge extends StatelessWidget {

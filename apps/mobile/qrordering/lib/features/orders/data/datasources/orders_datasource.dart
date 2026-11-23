@@ -626,6 +626,16 @@ class OrdersDatasource {
     );
   }
 
+  /// Tolak order QR yang belum dikonfirmasi. RPC server memastikan hanya
+  /// self-order draft tanpa pembayaran yang dapat ditolak dan mencatat alasan
+  /// serta identitas petugas ke audit trail.
+  Future<void> rejectInvalidQrOrder(String orderId, String reason) async {
+    await _client.rpc(
+      'reject_invalid_qr_order',
+      params: {'p_order_id': orderId, 'p_reason': reason.trim()},
+    );
+  }
+
   /// Item order yang bisa direfund (qty tersisa = quantity − refunded_qty).
   Future<List<Map<String, dynamic>>> fetchRefundableItems(
     String orderId,
