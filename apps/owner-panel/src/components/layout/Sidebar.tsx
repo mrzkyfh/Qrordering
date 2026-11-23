@@ -11,6 +11,7 @@ import {
   LogOut,
   CreditCard,
   ShoppingBag,
+  PackageOpen,
 } from 'lucide-react'
 import logo from '@/assets/mejaku-icon.svg'
 import { cn } from '@/lib/utils'
@@ -27,6 +28,7 @@ interface StandaloneNav {
 const adminGroups: StandaloneNav[] = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Produk', href: '/admin/menu', icon: UtensilsCrossed },
+  { label: 'Stok', href: '/admin/stock', icon: PackageOpen },
   { label: 'Laporan', href: '/admin/reports', icon: FileBarChart },
   { label: 'Pesanan', href: '/admin/orders', icon: ShoppingBag },
   { label: 'Operasional', href: '/admin/qr-codes', icon: TableIcon },

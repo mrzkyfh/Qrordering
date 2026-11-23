@@ -282,7 +282,8 @@ test('tab kategori mengikuti urutan setting dan menu dibagi per kategori', async
 
   const categoryTabs = page.locator('#categoryTabs .category-tab')
   await expect(categoryTabs).toHaveText([
-    'Semua Produk',
+    'Semua',
+    'Promo',
     'Kebab',
     'Minuman',
   ])
@@ -296,7 +297,7 @@ test('tab kategori mengikuti urutan setting dan menu dibagi per kategori', async
   await expect(sections.nth(1).locator('.menu-card')).toContainText('Es Kopi')
 
   await page.getByRole('button', { name: 'Minuman', exact: true }).click()
-  await expect(categoryTabs.nth(2)).toHaveAttribute('aria-current', 'true')
+  await expect(categoryTabs.nth(3)).toHaveAttribute('aria-current', 'true')
   await expect(page.locator('#menu-category-cat-2')).toBeVisible()
 })
 

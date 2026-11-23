@@ -36,6 +36,11 @@ const PrintStationSettings = lazy(() => import('@/pages/admin/PrintStationSettin
 const ChargesSettings = lazy(() => import('@/pages/admin/ChargesSettings'))
 const TaxSettings = lazy(() => import('@/pages/admin/TaxSettings'))
 const AdminStaffManager = lazy(() => import('@/pages/admin/StaffManager'))
+const StockManager = lazy(() => import('@/pages/admin/StockManager'))
+const StockOpname = lazy(() => import('@/pages/admin/StockOpname'))
+const StockReport = lazy(() => import('@/pages/admin/StockReport'))
+const WasteReport = lazy(() => import('@/pages/admin/WasteReport'))
+const SupplierManager = lazy(() => import('@/pages/admin/SupplierManager'))
 const Reports = lazy(() => import('@/pages/admin/Reports'))
 const SalesBreakdownReport = lazy(() => import('@/pages/admin/SalesBreakdownReport'))
 const SalesSummary = lazy(() => import('@/pages/admin/SalesSummary'))
@@ -66,6 +71,11 @@ const router = createBrowserRouter([
     { path: 'admin/menu', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><MenuManager /></Wrap></ProtectedRoute> },
     { path: 'admin/menu/new', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><MenuItemEditor /></Wrap></ProtectedRoute> },
     { path: 'admin/menu/:menuItemId/edit', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><MenuItemEditor /></Wrap></ProtectedRoute> },
+    { path: 'admin/stock', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><StockManager /></Wrap></ProtectedRoute> },
+    { path: 'admin/stock/opname', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><StockOpname /></Wrap></ProtectedRoute> },
+    { path: 'admin/stock/suppliers', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><SupplierManager /></Wrap></ProtectedRoute> },
+    { path: 'admin/stock/report', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><StockReport /></Wrap></ProtectedRoute> },
+    { path: 'admin/stock/waste', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><WasteReport /></Wrap></ProtectedRoute> },
     { path: 'admin/extras', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><ExtraManager /></Wrap></ProtectedRoute> },
     { path: 'admin/bundles', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><BundleManager /></Wrap></ProtectedRoute> },
     { path: 'admin/tables', element: <ProtectedRoute allowedRoles={adminRoles}><Wrap><TableManager /></Wrap></ProtectedRoute> },

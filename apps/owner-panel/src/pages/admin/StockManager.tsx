@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Plus, PackageOpen, Pencil, Trash2, FlaskConical } from 'lucide-react'
+import { Plus, PackageOpen, Pencil, Trash2, FlaskConical, ClipboardCheck, Factory, FileBarChart, Trash } from 'lucide-react'
 import { useOutlet } from '@/hooks/useOutlet'
 import {
   useIngredients, useLowStock, useStockTransactions, useStockAdjustment,
@@ -225,6 +226,14 @@ export default function StockManager() {
         <Button variant="outline" onClick={() => setCreateOpen(true)}><FlaskConical className="mr-2 h-4 w-4" /> Tambah Bahan Baru</Button>
         <Button onClick={() => setAdjOpen(true)}><Plus className="mr-2 h-4 w-4" /> Tambah/Sesuaikan Stok</Button>
       </PageHeader>
+
+      <nav aria-label="Navigasi stok" className="flex flex-wrap gap-2 rounded-xl border bg-white p-2 shadow-sm">
+        <Button asChild size="sm"><Link to="/admin/stock"><PackageOpen className="mr-2 h-4 w-4" />Bahan & Stok</Link></Button>
+        <Button asChild size="sm" variant="ghost"><Link to="/admin/stock/opname"><ClipboardCheck className="mr-2 h-4 w-4" />Stok Opname</Link></Button>
+        <Button asChild size="sm" variant="ghost"><Link to="/admin/stock/suppliers"><Factory className="mr-2 h-4 w-4" />Supplier</Link></Button>
+        <Button asChild size="sm" variant="ghost"><Link to="/admin/stock/report"><FileBarChart className="mr-2 h-4 w-4" />Laporan Stok</Link></Button>
+        <Button asChild size="sm" variant="ghost"><Link to="/admin/stock/waste"><Trash className="mr-2 h-4 w-4" />Waste</Link></Button>
+      </nav>
 
       <Tabs defaultValue="list">
         <TabsList>

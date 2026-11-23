@@ -311,7 +311,13 @@ function selectCat(id) {
     } else {
         target = document.getElementById(`menu-category-${id}`)
     }
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (target) {
+        const stickyOffset = (el('categoryTabs')?.closest('.category-filter')?.offsetHeight || 49)
+            + (document.querySelector('.header')?.offsetHeight || 64)
+            + 8
+        const top = window.scrollY + target.getBoundingClientRect().top - stickyOffset
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+    }
 }
 
 function toggleMenuSearch(forceOpen = null) {
@@ -412,6 +418,8 @@ function renderMenuSkeleton() {
 function setupCategoryScrollSpy() {
     if (window._menuCategoryScrollSpyInstalled) return
     window._menuCategoryScrollSpyInstalled = true
+    let activeCategoryId = null
+    let framePending = false
     const update = () => {
         if (el('searchInput')?.value.trim()) return
         const sections = [...el('menuGrid').querySelectorAll('.menu-category-card')]
@@ -424,16 +432,28 @@ function setupCategoryScrollSpy() {
         const categoryId = activeId === 'menu-category-promo'
             ? 'promo'
             : activeId.replace('menu-category-', '')
-        for (const tab of el('categoryTabs').querySelectorAll('.category-tab')) {
+        const tabs = el('categoryTabs')
+        for (const tab of tabs.querySelectorAll('.category-tab')) {
             tab.setAttribute('aria-current', String(tab.dataset.categoryId === categoryId))
         }
-        if (categoryId !== 'other') {
-            const activeTab = el('categoryTabs').querySelector(`[data-category-id="${categoryId}"]`)
-            activeTab?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+        if (categoryId !== 'other' && categoryId !== activeCategoryId) {
+            activeCategoryId = categoryId
+            const activeTab = tabs.querySelector(`[data-category-id="${categoryId}"]`)
+            if (activeTab) {
+                const left = activeTab.offsetLeft - (tabs.clientWidth - activeTab.offsetWidth) / 2
+                tabs.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+            }
         }
     }
-    window.addEventListener('scroll', update, { passive: true })
-    el('menuGrid').addEventListener('scroll', update, { passive: true })
+    const requestUpdate = () => {
+        if (framePending) return
+        framePending = true
+        window.requestAnimationFrame(() => {
+            framePending = false
+            update()
+        })
+    }
+    window.addEventListener('scroll', requestUpdate, { passive: true })
 }
 
 function renderMenu() {

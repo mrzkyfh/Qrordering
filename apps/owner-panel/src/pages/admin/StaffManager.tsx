@@ -14,13 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   useCreateDevice,
   useCreateStaff,
+  useChangeDevicePassword,
   useSetStaffPin,
   useUpdateStaff,
   type StaffRole,
 } from '@/hooks/queries/useStaff'
 import { useToast } from '@/hooks/use-toast'
 import { humanizeError } from '@/lib/errorMessage'
-import { ChefHat, KeyRound, Pencil, ShieldCheck, Smartphone, UserRound, Users } from 'lucide-react'
+import { ChefHat, KeyRound, LockKeyhole, Pencil, ShieldCheck, Smartphone, UserRound, Users } from 'lucide-react'
 import { format } from 'date-fns'
 import { id } from 'date-fns/locale'
 import {
@@ -30,11 +31,11 @@ import {
 } from '@/types/database'
 
 const ROLE_LABELS: Record<UserRole, string> = {
-  owner: 'Owner', admin: 'Admin', manajer: 'Pelayan', kasir: 'Pelayan', pelanggan: 'Pelanggan',
+  owner: 'Owner', admin: 'Admin', manajer: 'Pelayan', kasir: 'Pelayan', pelanggan: 'Akun Perangkat',
 }
 
-const VISIBLE_ROLES: UserRole[] = ['manajer', 'kasir']
-const OWNER_VISIBLE_ROLES: UserRole[] = ['owner', 'admin', 'manajer', 'kasir']
+const VISIBLE_ROLES: UserRole[] = ['manajer', 'kasir', 'pelanggan']
+const OWNER_VISIBLE_ROLES: UserRole[] = ['owner', 'admin', 'manajer', 'kasir', 'pelanggan']
 
 function useStaff(outletId: string, roles: UserRole[]) {
   return useQuery({
@@ -61,6 +62,7 @@ export default function AdminStaffManager() {
   const createDevice = useCreateDevice()
   const updateStaff = useUpdateStaff()
   const setStaffPin = useSetStaffPin()
+  const changeDevicePassword = useChangeDevicePassword()
   const { toast } = useToast()
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState('')
@@ -78,6 +80,8 @@ export default function AdminStaffManager() {
   const [editActive, setEditActive] = useState(true)
   const [pinTarget, setPinTarget] = useState<Profile | null>(null)
   const [newPin, setNewPin] = useState('')
+  const [passwordTarget, setPasswordTarget] = useState<Profile | null>(null)
+  const [newPassword, setNewPassword] = useState('')
 
   function openEdit(profile: Profile) {
     setEditTarget(profile)
@@ -95,7 +99,7 @@ export default function AdminStaffManager() {
         id: editTarget.id,
         updates: {
           full_name: editName.trim(),
-          role: editRole,
+          ...(editTarget.role === 'pelanggan' ? {} : { role: editRole }),
           is_active: editActive,
         },
       })
@@ -103,6 +107,19 @@ export default function AdminStaffManager() {
       setEditTarget(null)
     } catch (error) {
       toast({ title: 'Gagal memperbarui pengguna', description: humanizeError(error), variant: 'destructive' })
+    }
+  }
+
+  async function submitDevicePassword() {
+    if (!passwordTarget || newPassword.length < 8) {
+      toast({ title: 'Password minimal 8 karakter', variant: 'destructive' }); return
+    }
+    try {
+      await changeDevicePassword.mutateAsync({ userId: passwordTarget.id, password: newPassword })
+      toast({ title: `Password ${passwordTarget.full_name} berhasil diubah` })
+      setPasswordTarget(null); setNewPassword('')
+    } catch (error) {
+      toast({ title: 'Gagal mengubah password perangkat', description: humanizeError(error), variant: 'destructive' })
     }
   }
 
@@ -168,7 +185,7 @@ export default function AdminStaffManager() {
           { key: 'login', header: 'Terakhir aktif', cell: (r) => r.last_login_at ? format(new Date(r.last_login_at), 'd MMM yyyy, HH:mm', { locale: id }) : 'Belum pernah' },
           { key: 'outlet', header: 'Outlet', cell: () => activeOutlet?.name ?? '—' },
           { key: 'status', header: 'Status', cell: (r) => <span className={r.is_active ? 'rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800' : 'rounded-full bg-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700'}>{r.is_active ? 'Aktif' : 'Nonaktif'}</span> },
-          { key: 'actions', header: 'Aksi', cell: (r) => r.role === 'owner' ? <span className="text-xs text-muted-foreground">Akun utama</span> : !isOwner() && r.role === 'admin' ? <span className="text-xs text-muted-foreground">Dikelola owner</span> : <div className="flex justify-end gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => openEdit(r)}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setPinTarget(r); setNewPin('') }}><KeyRound className="mr-1.5 h-4 w-4" />PIN</Button></div> },
+          { key: 'actions', header: 'Aksi', cell: (r) => r.role === 'owner' ? <span className="text-xs text-muted-foreground">Akun utama</span> : !isOwner() && r.role === 'admin' ? <span className="text-xs text-muted-foreground">Dikelola owner</span> : <div className="flex justify-end gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => openEdit(r)}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>{r.role === 'pelanggan' ? <Button type="button" variant="ghost" size="sm" onClick={() => { setPasswordTarget(r); setNewPassword('') }}><LockKeyhole className="mr-1.5 h-4 w-4" />Password</Button> : <Button type="button" variant="ghost" size="sm" onClick={() => { setPinTarget(r); setNewPin('') }}><KeyRound className="mr-1.5 h-4 w-4" />PIN</Button>}</div> },
         ]}
       />
       <aside className="admin-card p-6">
@@ -200,7 +217,7 @@ export default function AdminStaffManager() {
           <DialogHeader><DialogTitle>Atur Pengguna</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <label className="block"><span className="mb-1.5 block text-sm font-medium">Nama lengkap</span><Input value={editName} onChange={(event) => setEditName(event.target.value)} /></label>
-            <label className="block"><span className="mb-1.5 block text-sm font-medium">Peran</span><Select value={editRole} onValueChange={(value) => setEditRole(value as StaffRole)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="kasir">Pelayan / petugas pembayaran</SelectItem>{isOwner() && <SelectItem value="manajer">Manajer</SelectItem>}{isOwner() && <SelectItem value="admin">Admin</SelectItem>}</SelectContent></Select></label>
+            {editTarget?.role === 'pelanggan' ? <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Akun Perangkat</p><p className="mt-1 text-xs text-muted-foreground">Jenis akun perangkat tidak dapat diubah menjadi akun staf.</p></div> : <label className="block"><span className="mb-1.5 block text-sm font-medium">Peran</span><Select value={editRole} onValueChange={(value) => setEditRole(value as StaffRole)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="kasir">Pelayan / petugas pembayaran</SelectItem>{isOwner() && <SelectItem value="manajer">Manajer</SelectItem>}{isOwner() && <SelectItem value="admin">Admin</SelectItem>}</SelectContent></Select></label>}
             <label className="flex items-center justify-between rounded-lg border p-3"><span><span className="block text-sm font-medium">Akun aktif</span><span className="text-xs text-muted-foreground">Akun nonaktif tidak dapat masuk atau clock-in.</span></span><input type="checkbox" className="h-5 w-5 accent-primary" checked={editActive} onChange={(event) => setEditActive(event.target.checked)} /></label>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setEditTarget(null)}>Batal</Button><Button onClick={() => void submitEdit()} disabled={updateStaff.isPending}>{updateStaff.isPending ? 'Menyimpan...' : 'Simpan Perubahan'}</Button></DialogFooter>
@@ -211,6 +228,13 @@ export default function AdminStaffManager() {
           <DialogHeader><DialogTitle>Atur PIN — {pinTarget?.full_name}</DialogTitle></DialogHeader>
           <div className="space-y-2"><label className="block"><span className="mb-1.5 block text-sm font-medium">PIN baru 4 digit</span><Input autoFocus value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" maxLength={4} /></label><p className="text-xs text-muted-foreground">PIN lama langsung tidak berlaku setelah perubahan disimpan.</p></div>
           <DialogFooter><Button variant="outline" onClick={() => { setPinTarget(null); setNewPin('') }}>Batal</Button><Button onClick={() => void submitPin()} disabled={setStaffPin.isPending}>{setStaffPin.isPending ? 'Menyimpan...' : 'Simpan PIN'}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!passwordTarget} onOpenChange={(open) => { if (!open) { setPasswordTarget(null); setNewPassword('') } }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Ubah Password — {passwordTarget?.full_name}</DialogTitle></DialogHeader>
+          <div className="space-y-2"><label className="block"><span className="mb-1.5 block text-sm font-medium">Password baru</span><Input autoFocus type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Minimal 8 karakter" /></label><p className="text-xs text-muted-foreground">Perangkat harus masuk kembali menggunakan password baru.</p></div>
+          <DialogFooter><Button variant="outline" onClick={() => { setPasswordTarget(null); setNewPassword('') }}>Batal</Button><Button onClick={() => void submitDevicePassword()} disabled={changeDevicePassword.isPending}>{changeDevicePassword.isPending ? 'Menyimpan...' : 'Simpan Password'}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

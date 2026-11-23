@@ -1982,3 +1982,162 @@ body {
 @media (min-width:720px) {
     .order-progress-modal { margin:22px auto; min-height:auto; max-height:calc(100dvh - 44px); border-radius:22px; }
 }
+
+/* Final catalog polish: compact, aligned category groups on phone screens. */
+.menu-wrap {
+    padding: 10px 10px 88px;
+}
+
+.menu-catalog {
+    gap: 10px;
+}
+
+.menu-section.menu-category-card,
+.menu-section.menu-category-card + .menu-section.menu-category-card {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.menu-section.menu-category-card + .menu-section.menu-category-card::before {
+    display: none;
+}
+
+.menu-category-card .menu-section-title {
+    width: 100%;
+    height: auto;
+    min-height: 58px;
+    margin: 0;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid #eef0f2;
+    background: #fff;
+    letter-spacing: normal;
+}
+
+.menu-category-card .menu-section-title .category-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 17px;
+}
+
+.menu-category-card .menu-section-title h2 {
+    min-width: 0;
+    font-size: 18px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.menu-category-card .menu-section-title .category-count {
+    max-width: 76px;
+    overflow: hidden;
+    color: #7b8492;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.menu-category-card .menu-grid {
+    padding: 0 14px;
+}
+
+.menu-category-card .menu-card {
+    min-height: 122px;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 10px;
+    padding: 14px 0;
+}
+
+.menu-category-card .menu-info {
+    padding: 0;
+}
+
+.menu-category-card .menu-name {
+    margin-bottom: 4px;
+    font-size: 15px;
+    line-height: 1.25;
+}
+
+.menu-category-card .menu-desc {
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    line-height: 1.35;
+}
+
+.menu-category-card .menu-promo-badge,
+.menu-category-card .menu-stock-badge {
+    margin-bottom: 5px;
+    padding: 3px 7px;
+    font-size: 9.5px;
+}
+
+.menu-category-card .menu-price,
+.menu-category-card .menu-price.has-promo strong {
+    font-size: 15px;
+}
+
+.menu-category-card .menu-price.has-promo {
+    flex-wrap: wrap;
+    gap: 3px 6px;
+}
+
+.menu-category-card .menu-thumb,
+.menu-category-card .menu-thumb img {
+    width: 88px;
+    height: 88px;
+    border-radius: 13px;
+}
+
+.menu-category-card .menu-thumb-fallback {
+    width: 32px;
+    height: 32px;
+    font-size: 30px;
+}
+
+.menu-category-card .btn-add {
+    right: -5px;
+    bottom: -5px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    font-size: 24px;
+}
+
+.menu-category-card .qty-ctrl {
+    right: -5px;
+    bottom: -5px;
+    width: 106px;
+    height: 40px;
+}
+
+.menu-category-card .qty-ctrl .btn-qty {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+}
+
+@media (max-width: 370px) {
+    .menu-wrap { padding-left: 8px; padding-right: 8px; }
+    .menu-category-card .menu-section-title { padding-left: 12px; padding-right: 12px; }
+    .menu-category-card .menu-grid { padding-left: 12px; padding-right: 12px; }
+    .menu-category-card .menu-card { grid-template-columns: minmax(0, 1fr) 80px; }
+    .menu-category-card .menu-thumb,
+    .menu-category-card .menu-thumb img { width: 80px; height: 80px; }
+}
+
+@media (min-width: 720px) {
+    /* `overflow:hidden` membuat sticky header menjadi scroll container palsu
+       pada Safari. `clip` tetap menjaga sudut kartu tanpa menangkap scroll. */
+    #app { overflow: clip; }
+}
