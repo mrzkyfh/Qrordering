@@ -38,6 +38,8 @@ const state = {
     promoName: null,
     productPromos: [],
     orderRequestId: null,
+    activeOrder: null,
+    statusPollTimer: null,
 }
 
 const ORDER_MODES = {
@@ -191,6 +193,7 @@ async function init() {
     const token  = params.get('token')
 
     if (!token) { showScanScreen(); return }
+    renderMenuSkeleton()
 
     try {
         const snapshot = await loadMenuSnapshot(token)
@@ -204,8 +207,17 @@ async function init() {
         state.tableToken = token
         state.table  = tableRow
         state.outlet = outletRow
-        const promoResult = await sb.rpc('get_public_product_promos', { p_token: token })
+        const [promoResult, paymentConfigResult] = await Promise.all([
+            sb.rpc('get_public_product_promos', { p_token: token }),
+            sb.rpc('get_public_payment_config', { p_token: token }),
+        ])
         state.productPromos = promoResult.error ? [] : (promoResult.data || [])
+        if (!paymentConfigResult.error && paymentConfigResult.data) {
+            state.outlet.settings = {
+                ...(state.outlet.settings || {}),
+                ...paymentConfigResult.data,
+            }
+        }
         applyNotesSetting()
 
         // Tombol Riwayat muncul kalau outlet ini pernah punya pesanan tersimpan
@@ -263,11 +275,16 @@ async function init() {
 function renderCategories() {
     const tabs = el('categoryTabs')
     const validSelection = state.selectedCat === 'all'
+        || state.selectedCat === 'promo'
         || state.categories.some(category => category.id === state.selectedCat)
     if (!validSelection) state.selectedCat = 'all'
 
     tabs.innerHTML = ''
-    const categories = [{ id: 'all', name: 'Semua' }, ...state.categories]
+    const categories = [
+        { id: 'all', name: 'Semua' },
+        { id: 'promo', name: 'Promo' },
+        ...state.categories,
+    ]
     for (const category of categories) {
         const button = document.createElement('button')
         button.type = 'button'
@@ -285,9 +302,15 @@ function selectCat(id) {
     for (const button of el('categoryTabs').querySelectorAll('.category-tab')) {
         button.setAttribute('aria-current', String(button.dataset.categoryId === id))
     }
-    const target = id === 'all'
-        ? el('menuGrid')
-        : document.getElementById(`menu-category-${id}`)
+    let target
+    if (id === 'all' || id === 'promo') {
+        renderMenu()
+        target = id === 'promo'
+            ? document.getElementById('menu-category-promo')
+            : el('menuGrid')
+    } else {
+        target = document.getElementById(`menu-category-${id}`)
+    }
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
@@ -307,23 +330,29 @@ function toggleMenuSearch(forceOpen = null) {
     }
 }
 
-function appendMenuSection(container, { id, title, items, recommendation = false }) {
+function appendMenuSection(container, { id, title, items, icon = '🍽️', recommendation = false }) {
     if (items.length === 0) return
     const section = document.createElement('section')
-    section.className = `menu-section${recommendation ? ' recommendation-section' : ''}`
+    section.className = `menu-section menu-category-card${recommendation ? ' recommendation-section' : ''}`
     section.id = id
     section.setAttribute('aria-labelledby', `${id}-title`)
 
-    const heading = document.createElement('h2')
+    const heading = document.createElement('header')
     heading.className = 'menu-section-title'
     heading.id = `${id}-title`
-    heading.textContent = title
+    heading.innerHTML = `
+        <span class="category-icon" aria-hidden="true">${esc(icon)}</span>
+        <h2>${esc(title)}</h2>
+        <span class="category-count">${items.length} menu</span>`
     section.appendChild(heading)
 
     const sectionGrid = document.createElement('div')
     sectionGrid.className = 'menu-grid'
     for (const item of items) {
-        sectionGrid.appendChild(createCard(item, { recommendation }))
+        sectionGrid.appendChild(createCard(item, {
+            recommendation,
+            categoryIcon: icon,
+        }))
     }
     section.appendChild(sectionGrid)
     container.appendChild(section)
@@ -365,6 +394,48 @@ function appendPromoBanner(container, promo, item) {
 }
 
 // ── Render menu grouped by category ───────────────────────
+function renderMenuSkeleton() {
+    const catalog = el('menuGrid')
+    if (!catalog) return
+    catalog.innerHTML = [0, 1, 2].map(() => `
+        <div class="menu-skeleton-card" aria-label="Memuat menu">
+            <div class="menu-skeleton-header">
+                <span></span><b></b><i></i>
+            </div>
+            <div class="menu-skeleton-item">
+                <div><span></span><span></span><b></b></div>
+                <i></i>
+            </div>
+        </div>`).join('')
+}
+
+function setupCategoryScrollSpy() {
+    if (window._menuCategoryScrollSpyInstalled) return
+    window._menuCategoryScrollSpyInstalled = true
+    const update = () => {
+        if (el('searchInput')?.value.trim()) return
+        const sections = [...el('menuGrid').querySelectorAll('.menu-category-card')]
+        if (sections.length === 0) return
+        const threshold = 150
+        let activeId = sections[0].id
+        for (const section of sections) {
+            if (section.getBoundingClientRect().top <= threshold) activeId = section.id
+        }
+        const categoryId = activeId === 'menu-category-promo'
+            ? 'promo'
+            : activeId.replace('menu-category-', '')
+        for (const tab of el('categoryTabs').querySelectorAll('.category-tab')) {
+            tab.setAttribute('aria-current', String(tab.dataset.categoryId === categoryId))
+        }
+        if (categoryId !== 'other') {
+            const activeTab = el('categoryTabs').querySelector(`[data-category-id="${categoryId}"]`)
+            activeTab?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+        }
+    }
+    window.addEventListener('scroll', update, { passive: true })
+    el('menuGrid').addEventListener('scroll', update, { passive: true })
+}
+
 function renderMenu() {
     const search = el('searchInput').value.toLowerCase().trim()
     const catalog = el('menuGrid')
@@ -375,14 +446,28 @@ function renderMenu() {
 
     catalog.innerHTML = ''
     if (items.length === 0) {
-        catalog.innerHTML = '<p class="empty-grid">Tidak ada menu ditemukan</p>'
+        catalog.innerHTML = '<p class="empty-grid">Menu tidak ditemukan</p>'
         return
     }
 
-    if (!search) {
-        const promo = state.productPromos[0]
-        const promoItem = promo && items.find(item => promo.menu_item_ids?.includes(item.id))
-        appendPromoBanner(catalog, promo, promoItem)
+    if (!search && state.selectedCat === 'promo') {
+        const promoIds = new Set(
+            state.productPromos.flatMap(promo =>
+                Array.isArray(promo.menu_item_ids) ? promo.menu_item_ids : [])
+        )
+        const promoItems = items.filter(item => promoIds.has(item.id))
+        if (promoItems.length === 0) {
+            catalog.innerHTML = '<p class="empty-grid">Menu tidak ditemukan</p>'
+            return
+        }
+        appendMenuSection(catalog, {
+            id: 'menu-category-promo',
+            title: 'Promo',
+            icon: '🏷️',
+            items: promoItems,
+        })
+        setupCategoryScrollSpy()
+        return
     }
 
     const categorizedIds = new Set()
@@ -393,6 +478,7 @@ function renderMenu() {
         appendMenuSection(catalog, {
             id: `menu-category-${category.id}`,
             title: category.name,
+            icon: category.icon,
             items: categoryItems,
         })
     }
@@ -401,25 +487,43 @@ function renderMenu() {
     appendMenuSection(catalog, {
         id: 'menu-category-other',
         title: 'Lainnya',
+        icon: '🍽️',
         items: uncategorized,
     })
+    setupCategoryScrollSpy()
 }
 
-function createCard(item, { recommendation = false } = {}) {
+function createCard(item, { recommendation = false, categoryIcon = '🍽️' } = {}) {
     const hasExtras = (state.extrasLookup[item.id] || []).length > 0
     const cartEntries = state.cart.filter(c => c.id === item.id)
     const qty = cartEntries.reduce((s, c) => s + c.quantity, 0)
-    const initials = item.name.substring(0, 2).toUpperCase()
     const promo = promoForItem(item.id)
     const promoPrice = promo ? promoPriceForItem(item, promo) : null
+    const stockQuantity = item.stock_quantity ?? item.stock ?? item.remaining_stock
+    const parsedStock = stockQuantity == null ? null : Number(stockQuantity)
+    const lowStockThreshold = Number(
+        item.low_stock_threshold
+        ?? state.outlet?.settings?.low_stock_threshold
+        ?? state.outlet?.settings?.low_stock_limit
+        ?? 0
+    )
+    const soldOut = item.is_available === false
+        || item.is_active === false
+        || (parsedStock != null && parsedStock <= 0)
+    const lowStock = !soldOut
+        && parsedStock != null
+        && lowStockThreshold > 0
+        && parsedStock <= lowStockThreshold
 
     const card = document.createElement('div')
-    card.className = `menu-card${recommendation ? ' recommendation-card' : ''}`
+    card.className = `menu-card${recommendation ? ' recommendation-card' : ''}${soldOut ? ' is-sold-out' : ''}`
     card.dataset.id = item.id
     const actionContext = recommendation ? 'rekomendasi ' : ''
 
     // Items with extras always show "+ Tambah" to allow multiple selections
-    const ctrlHtml = (qty === 0 || hasExtras)
+    const ctrlHtml = soldOut
+        ? ''
+        : (qty === 0 || hasExtras)
         ? `<button type="button" class="btn-add" data-action="add" data-id="${esc(item.id)}" aria-label="Tambah ${actionContext}${esc(item.name)}">+</button>`
         : `<div class="qty-ctrl">
                <button type="button" class="btn-qty" data-action="dec" data-id="${esc(item.id)}" aria-label="Kurangi ${actionContext}${esc(item.name)}">−</button>
@@ -433,14 +537,16 @@ function createCard(item, { recommendation = false } = {}) {
             <div class="menu-name">${esc(item.name)}</div>
             ${item.description ? `<div class="menu-desc">${esc(item.description)}</div>` : ''}
             ${promo ? `<div class="menu-promo-badge">${esc(promo.name)}</div>` : ''}
+            ${soldOut ? '<div class="menu-stock-badge menu-stock-sold-out">Habis</div>' : ''}
+            ${lowStock ? `<div class="menu-stock-badge">Sisa ${parsedStock}</div>` : ''}
             <div class="menu-price${promo ? ' has-promo' : ''}">
                 ${promo ? `<strong>${fmt(promoPrice)}</strong><del>${fmt(item.price)}</del>` : fmt(item.price)}
             </div>
         </div>
         <div class="menu-thumb">
             ${imageUrl
-                ? `<img src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy" data-image-fallback="${esc(initials)}">`
-                : esc(initials)}
+                ? `<img src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy">`
+                : `<span class="menu-thumb-fallback" aria-hidden="true">${esc(categoryIcon)}</span>`}
             ${ctrlHtml}
         </div>`
     installImageFallbacks(card)
@@ -1236,20 +1342,35 @@ async function submitOrder() {
         const orderId     = created.order_id
         const orderNumber = created.order_number
         // Token riwayat berbeda dari ID order. ID database bukan kredensial.
-        rememberOrder(orderId, created.access_token)
+        const submittedItems = state.cart.map(item => ({
+            name: item.name,
+            quantity: item.quantity,
+            total: (item.price + (item.selectedExtras || []).reduce((sum, extra) => sum + extra.price, 0)) * item.quantity,
+        }))
+        const submittedTotal = Number(created.total_amount)
+            || computeCartTotals({ discount: state.discountAmount || 0 }).total
+        rememberOrder(orderId, created.access_token, {
+            paymentMethod: state.paymentMethod,
+            orderNumber,
+        })
         clearOrderRequestId()
 
         // Server mencocokkan nomor HP tanpa membuka UUID/nama/saldo member ke
         // browser anonim. Order yang cocok akan mendapat poin setelah dibayar;
         // redeem tetap hanya tersedia melalui kasir terautentikasi.
 
-        // Success
+        // Pembayaran / status mengikuti desain pelanggan pada PDF.
         el('checkoutOverlay').classList.add('hidden')
-        el('successNum').textContent = orderNumber
-        el('successDesc').textContent = state.orderMode === 'pickup'
-            ? 'Pesanan diteruskan ke kasir. Silakan ambil setelah pesanan siap.'
-            : `Pesanan diteruskan ke kasir untuk Meja ${state.table.table_number}.`
-        el('successOverlay').classList.remove('hidden')
+        state.activeOrder = {
+            id: orderId,
+            access_token: created.access_token,
+            order_number: orderNumber,
+            payment_method: state.paymentMethod,
+            total_amount: submittedTotal,
+            items: submittedItems,
+            status: created.status || 'draft',
+        }
+        openOrderProgress(state.activeOrder, state.paymentMethod === 'qris' ? 'payment' : 'status')
 
         // Reset promo state
         state.promoCode = null; state.promoId = null
@@ -1809,10 +1930,15 @@ function rememberedOrders() {
     }
     catch { return [] }
 }
-function rememberOrder(id, accessToken) {
+function rememberOrder(id, accessToken, metadata = {}) {
     if (!id || !accessToken) return
     const orders = rememberedOrders().filter(entry => entry.id !== id)
-    orders.unshift({ id, access_token: accessToken })
+    orders.unshift({
+        id,
+        access_token: accessToken,
+        payment_method: metadata.paymentMethod || 'pay_at_cashier',
+        order_number: metadata.orderNumber || null,
+    })
     try { localStorage.setItem(historyKey(), JSON.stringify(orders.slice(0, 20))) }
     catch { return }
     el('historyBtn').classList.remove('hidden')
@@ -1852,7 +1978,7 @@ function renderHistoryCard(o) {
             { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
     } catch { /* ignore */ }
     return `
-        <div class="history-card">
+        <button type="button" class="history-card history-card-button" data-order-id="${esc(o.id || '')}">
             <div class="history-top">
                 <span class="history-num">#${esc(o.order_number || '')}</span>
                 <span class="history-status ${st.cls}">${esc(st.label)}</span>
@@ -1862,7 +1988,145 @@ function renderHistoryCard(o) {
                 <span class="history-time">${time}</span>
                 <span class="history-total">${fmt(o.total_amount || 0)}</span>
             </div>
-        </div>`
+        </button>`
+}
+
+const STATUS_STEPS = [
+    { key: 'received', label: 'Pesanan diterima', detail: 'Pesanan berhasil dikirim' },
+    { key: 'payment', label: 'Pembayaran terverifikasi', detail: 'Dicek oleh petugas' },
+    { key: 'preparing', label: 'Sedang disiapkan', detail: 'Dapur sedang membuat pesanan Anda' },
+    { key: 'ready', label: 'Siap disajikan', detail: 'Pesanan siap diantar atau diambil' },
+    { key: 'served', label: 'Sudah disajikan', detail: 'Pesanan telah selesai' },
+]
+
+function stopStatusPolling() {
+    if (state.statusPollTimer) clearInterval(state.statusPollTimer)
+    state.statusPollTimer = null
+}
+
+function orderMeta(order) {
+    const table = state.table?.table_number ? ` · Meja ${state.table.table_number}` : ''
+    return `Pesanan ${order.order_number || '—'}${table}`
+}
+
+function openOrderProgress(order, view = 'status') {
+    if (!order) return
+    state.activeOrder = order
+    el('successOverlay').classList.remove('hidden')
+    if (view === 'payment' && order.payment_method === 'qris') renderQrisPayment(order)
+    else renderOrderStatus(order)
+    startStatusPolling()
+}
+
+function renderQrisPayment(order) {
+    el('successTitle').textContent = 'Pembayaran'
+    el('qrisPaymentView').classList.remove('hidden')
+    el('orderStatusView').classList.add('hidden')
+    el('paymentOrderMeta').textContent = orderMeta(order)
+    el('paymentTotal').textContent = fmt(order.total_amount || 0)
+    el('paymentExactTotal').textContent = fmt(order.total_amount || 0)
+    const settings = state.outlet?.settings || {}
+    const imageUrl = safeImageUrl(settings.qris_image_url)
+    el('qrisImage').classList.toggle('hidden', !imageUrl)
+    el('qrisImageEmpty').classList.toggle('hidden', Boolean(imageUrl))
+    if (imageUrl) el('qrisImage').src = imageUrl
+    const merchant = String(settings.qris_merchant_name || '').trim()
+    el('qrisMerchant').textContent = merchant
+    el('qrisMerchant').classList.toggle('hidden', !merchant)
+    el('claimPaidBtn').disabled = false
+    el('claimPaidBtn').textContent = 'Saya Sudah Bayar'
+}
+
+function paymentLabel(order) {
+    if (order.payment_status === 'PAID' || order.is_paid) return 'Sudah dibayar'
+    if (order.payment_status === 'WAITING_VERIFICATION') return 'Menunggu verifikasi'
+    if (order.payment_status === 'VERIFICATION_FAILED') return 'Pembayaran ditolak'
+    if (order.payment_status === 'EXPIRED') return 'Pembayaran kedaluwarsa'
+    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu bayar di kasir'
+}
+
+function completedStatusStep(order) {
+    const status = order.status || 'draft'
+    if (['served', 'paid'].includes(status)) return 4
+    if (status === 'ready') return 3
+    if (status === 'preparing') return 2
+    if (order.is_paid || order.payment_status === 'PAID' || status === 'confirmed') return 1
+    return 0
+}
+
+function statusHeadline(order) {
+    if (['cancelled', 'void'].includes(order.status)) return 'Pesanan dibatalkan'
+    if (order.payment_status === 'VERIFICATION_FAILED') return 'Pembayaran belum cocok'
+    if (order.payment_status === 'EXPIRED') return 'Waktu pembayaran habis'
+    if (order.status === 'served' || order.status === 'paid') return 'Pesanan selesai'
+    if (order.status === 'ready') return 'Pesanan siap disajikan'
+    if (order.status === 'preparing') return 'Pesanan sedang disiapkan'
+    if (order.is_paid || order.payment_status === 'PAID' || order.status === 'confirmed') return 'Pembayaran sudah diverifikasi'
+    if (order.payment_status === 'WAITING_VERIFICATION') return 'Menunggu verifikasi petugas'
+    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu pembayaran di kasir'
+}
+
+function renderOrderStatus(order) {
+    el('successTitle').textContent = 'Status Pesanan'
+    el('qrisPaymentView').classList.add('hidden')
+    el('orderStatusView').classList.remove('hidden')
+    el('statusOrderMeta').textContent = orderMeta(order)
+    el('statusPaymentPill').textContent = paymentLabel(order)
+    el('statusHeadline').textContent = statusHeadline(order)
+    const complete = completedStatusStep(order)
+    el('statusTimeline').innerHTML = STATUS_STEPS.map((step, index) => `
+        <div class="status-step ${index < complete ? 'complete' : ''} ${index === complete ? 'current' : ''}">
+            <span class="status-step-dot">${index < complete ? '✓' : ''}</span>
+            <div><strong>${esc(step.label)}</strong><small>${esc(step.detail)}</small></div>
+        </div>`).join('')
+    const items = Array.isArray(order.items) ? order.items : []
+    el('statusOrderItems').innerHTML = items.map(item => `
+        <div><span>${Number(item.quantity) || 0}× ${esc(item.name || '')}</span>${item.total != null ? `<strong>${fmt(item.total)}</strong>` : ''}</div>`).join('')
+    el('statusOrderTotal').textContent = fmt(order.total_amount || 0)
+    const error = order.payment_status === 'VERIFICATION_FAILED'
+        ? (order.payment_rejection_reason || 'Pembayaran belum ditemukan. Silakan periksa nominal atau coba lagi.')
+        : order.payment_status === 'EXPIRED' ? 'Batas waktu pembayaran telah lewat.' : ''
+    el('statusError').textContent = error
+    el('statusError').classList.toggle('hidden', !error)
+}
+
+async function refreshActiveOrder() {
+    const order = state.activeOrder
+    if (!order?.id || !order?.access_token || el('successOverlay').classList.contains('hidden')) return
+    const { data, error } = await sb.rpc('get_self_orders', {
+        p_orders: [{ id: order.id, access_token: order.access_token }],
+    })
+    if (error || !Array.isArray(data) || !data[0]) return
+    state.activeOrder = { ...order, ...data[0] }
+    renderOrderStatus(state.activeOrder)
+    if (['served', 'paid', 'cancelled', 'void'].includes(state.activeOrder.status)) stopStatusPolling()
+}
+
+function startStatusPolling() {
+    stopStatusPolling()
+    state.statusPollTimer = setInterval(refreshActiveOrder, 5000)
+}
+
+async function submitPaymentClaim() {
+    const order = state.activeOrder
+    if (!order) return
+    const button = el('claimPaidBtn')
+    button.disabled = true
+    button.textContent = 'Mengirim klaim…'
+    const { data, error } = await sb.rpc('submit_qris_payment_claim', {
+        p_order_id: order.id,
+        p_table_token: state.tableToken,
+        p_proof_url: null,
+    })
+    if (error) {
+        button.disabled = false
+        button.textContent = 'Saya Sudah Bayar'
+        showToast('❌ ' + humanizeError(error, 'Klaim pembayaran gagal dikirim.'))
+        return
+    }
+    state.activeOrder = { ...order, payment_status: data?.status || 'WAITING_VERIFICATION' }
+    renderOrderStatus(state.activeOrder)
+    startStatusPolling()
 }
 
 // ── Event wiring ──────────────────────────────────────────
@@ -1969,6 +2233,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Success done
     el('doneBtn').addEventListener('click', () => {
+        stopStatusPolling()
+        el('successOverlay').classList.add('hidden')
+        renderMenu()
+    })
+    el('claimPaidBtn').addEventListener('click', submitPaymentClaim)
+    el('switchCashierBtn').addEventListener('click', async event => {
+        if (!state.activeOrder) return
+        const button = event.currentTarget
+        button.disabled = true
+        button.textContent = 'Mengganti…'
+        const { error } = await sb.rpc('change_self_order_to_cashier', {
+            p_order_id: state.activeOrder.id,
+            p_access_token: state.activeOrder.access_token,
+        })
+        button.disabled = false
+        button.textContent = 'Ganti ke bayar di kasir'
+        if (error) {
+            showToast('❌ ' + humanizeError(error, 'Metode pembayaran belum dapat diganti.'))
+            return
+        }
+        state.activeOrder.payment_method = 'pay_at_cashier'
+        state.activeOrder.payment_status = null
+        rememberOrder(state.activeOrder.id, state.activeOrder.access_token, {
+            paymentMethod: 'pay_at_cashier',
+            orderNumber: state.activeOrder.order_number,
+        })
+        renderOrderStatus(state.activeOrder)
+    })
+    el('statusAddOrderBtn').addEventListener('click', () => {
+        stopStatusPolling()
         el('successOverlay').classList.add('hidden')
         renderMenu()
     })
@@ -1978,6 +2272,15 @@ document.addEventListener('DOMContentLoaded', () => {
     el('historyClose').addEventListener('click', () => el('historyOverlay').classList.add('hidden'))
     el('historyOverlay').addEventListener('click', e => {
         if (e.target === el('historyOverlay')) el('historyOverlay').classList.add('hidden')
+    })
+    el('historyBody').addEventListener('click', async event => {
+        const card = event.target.closest('[data-order-id]')
+        if (!card) return
+        const saved = rememberedOrders().find(order => order.id === card.dataset.orderId)
+        if (!saved) return
+        el('historyOverlay').classList.add('hidden')
+        openOrderProgress(saved, 'status')
+        await refreshActiveOrder()
     })
 
     init()

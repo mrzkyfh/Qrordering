@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { useOutletContext } from '@/hooks/useOutletContext'
 import type { Outlet } from '@/types/database'
+import { ENABLE_OUTLET_SWITCHER } from '@/config/features'
 
 export function useOutlet() {
   const { profile, isOwner } = useAuth()
@@ -27,7 +28,7 @@ export function useOutlet() {
     enabled: isOwnerUser,
   })
 
-  const selectedOutlet = isOwnerUser
+  const selectedOutlet = isOwnerUser && ENABLE_OUTLET_SWITCHER
     ? outlets.find((outlet) => outlet.id === selectedOutletId)
     : undefined
   const profileOutlet = isOwnerUser
@@ -37,7 +38,9 @@ export function useOutlet() {
   // Owner: only use an ID that still exists in the active outlet list. This
   // prevents a deleted outlet cached in localStorage/profile from being sent
   // to inserts and Edge Functions.
-  const ownerActiveOutlet = selectedOutlet ?? profileOutlet ?? outlets[0]
+  const ownerActiveOutlet = ENABLE_OUTLET_SWITCHER
+    ? (selectedOutlet ?? profileOutlet ?? outlets[0])
+    : (profileOutlet ?? outlets[0])
 
   // Keep the persisted selection clean after an outlet is deleted and persist
   // the automatic fallback, so every page uses the same valid outlet.
@@ -81,6 +84,7 @@ export function useOutlet() {
     activeOutletId,
     isLoadingOutlets,
     // Only expose the outlet switcher to owners
-    setSelectedOutletId: isOwnerUser ? setSelectedOutletId : undefined,
+    setSelectedOutletId:
+      isOwnerUser && ENABLE_OUTLET_SWITCHER ? setSelectedOutletId : undefined,
   }
 }

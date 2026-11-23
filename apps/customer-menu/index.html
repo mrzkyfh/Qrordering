@@ -150,7 +150,7 @@
                     <img class="header-logo" src="mejaku-icon.svg" alt="Logo mejaku" />
                     <div>
                         <p class="outlet-name" id="outletName">mejaku</p>
-                        <p class="header-subtitle">Pesan langsung dari meja</p>
+                        <p class="header-subtitle">Pesan dari meja</p>
                     </div>
                 </div>
                 <div class="header-actions">
@@ -279,16 +279,44 @@
         </div>
     </div>
 
-    <!-- ── Success Modal ──────────────────────────────────── -->
+    <!-- ── Pembayaran & status pesanan ──────────────────── -->
     <div class="modal-overlay hidden" id="successOverlay">
-        <div class="modal slide-up" role="dialog" aria-modal="true" aria-labelledby="successTitle">
-            <div class="modal-body" style="text-align:center; padding: 40px 24px">
-                <div class="big-icon">🎉</div>
-                <h3 id="successTitle">Pesanan Terkirim!</h3>
-                <p class="order-num-label">No. Pesanan</p>
-                <p class="order-num" id="successNum">—</p>
-                <p id="successDesc" style="color:var(--muted); font-size:14px">Pesanan kamu sedang diproses. Silakan tunggu dipanggil.</p>
-                <button type="button" class="btn-primary" style="margin-top:20px" id="doneBtn">Oke, Terima Kasih!</button>
+        <div class="modal slide-up order-progress-modal" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+            <div class="modal-handle"></div>
+            <div class="modal-header">
+                <h3 id="successTitle">Pembayaran</h3>
+                <button type="button" class="btn-close" id="doneBtn" aria-label="Tutup">&#10005;</button>
+            </div>
+            <div class="modal-body order-progress-body">
+                <section id="qrisPaymentView" class="payment-screen hidden" aria-live="polite">
+                    <p class="payment-lead">Pesanan belum dibayar. Pesanan masuk dapur setelah petugas memverifikasi.</p>
+                    <p class="payment-order-meta" id="paymentOrderMeta">Pesanan —</p>
+                    <p class="payment-total-label">Total yang harus dibayar</p>
+                    <p class="payment-total" id="paymentTotal">Rp0</p>
+                    <div class="qris-image-wrap" id="qrisImageWrap">
+                        <img id="qrisImage" class="hidden" alt="QRIS restoran">
+                        <div id="qrisImageEmpty" class="qris-image-empty">QRIS belum diunggah oleh restoran</div>
+                    </div>
+                    <p class="qris-merchant hidden" id="qrisMerchant"></p>
+                    <ol class="payment-steps">
+                        <li><span>1</span><p>Buka aplikasi pembayaran dan pindai kode di atas.</p></li>
+                        <li><span>2</span><p>Masukkan nominal tepat <strong id="paymentExactTotal">Rp0</strong>, lalu bayar.</p></li>
+                        <li><span>3</span><p>Kembali ke sini dan tekan tombol di bawah.</p></li>
+                    </ol>
+                    <button type="button" class="btn-primary" id="claimPaidBtn">Saya Sudah Bayar</button>
+                    <button type="button" class="payment-secondary" id="switchCashierBtn">Ganti ke bayar di kasir</button>
+                </section>
+                <section id="orderStatusView" class="status-screen hidden" aria-live="polite">
+                    <p class="payment-order-meta" id="statusOrderMeta">Pesanan —</p>
+                    <span class="status-payment-pill" id="statusPaymentPill">Menunggu pembayaran</span>
+                    <h3 id="statusHeadline">Menunggu pembayaran</h3>
+                    <p class="status-auto-copy">Halaman ini diperbarui otomatis. Anda tidak perlu menyegarkan.</p>
+                    <div class="status-timeline" id="statusTimeline"></div>
+                    <div class="status-order-items" id="statusOrderItems"></div>
+                    <div class="status-order-total"><span>Total</span><strong id="statusOrderTotal">Rp0</strong></div>
+                    <p class="status-error hidden" id="statusError"></p>
+                    <button type="button" class="btn-primary status-add-order" id="statusAddOrderBtn">Tambah pesanan</button>
+                </section>
             </div>
         </div>
     </div>
