@@ -186,7 +186,16 @@ async function installSupabaseMock(
                 error: null,
               }
             }
-            if (name === 'create_self_order') {
+            if (name === 'submit_qr_order' && missingRpc) {
+              return {
+                data: null,
+                error: {
+                  code: 'PGRST202',
+                  message: 'Could not find the function submit_qr_order',
+                },
+              }
+            }
+            if (name === 'submit_qr_order' || name === 'create_self_order') {
               window.__createAttempts += 1
               if (missingRpc && args.p_request_id) {
                 return {
@@ -388,7 +397,7 @@ test('jenis layanan tersimpan pada pesanan dan keranjangnya tidak tercampur', as
 
   await page.getByRole('button', { name: 'Makan di Tempat' }).click()
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
-  await expect(page.locator('#fabCount')).toHaveText('1 item')
+  await expect(page.locator('#fabCount')).toHaveText('1')
 
   await page.locator('#tableBadge').click()
   await page.getByRole('button', { name: 'Bawa Pulang' }).click()
@@ -400,13 +409,13 @@ test('jenis layanan tersimpan pada pesanan dan keranjangnya tidak tercampur', as
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
   const notes = await page.evaluate(() => window.__rpcCalls
-    .find(call => call.name === 'create_self_order')?.args?.p_notes)
+    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_notes)
   expect(notes).toContain('Jenis layanan: Bawa Pulang')
 
   await page.getByRole('button', { name: 'Oke, Terima Kasih!' }).click()
   await page.locator('#tableBadge').click()
   await page.getByRole('button', { name: 'Makan di Tempat' }).click()
-  await expect(page.locator('#fabCount')).toHaveText('1 item')
+  await expect(page.locator('#fabCount')).toHaveText('1')
   await page.locator('#cartFabBtn').click()
   await expect(page.locator('#cartItems')).toContainText('Kebab Ayam')
   await expect(page.locator('#cartItems')).not.toContainText('Es Kopi')
@@ -470,7 +479,6 @@ test('menu dapat dicari, ditambahkan, dan dikirim satu kali', async ({ page }) =
   await expect(page.locator('#menu-category-cat-1').getByText('Kebab Ayam')).toBeVisible()
   await expect(page.locator('.menu-card').first()).toContainText('Kebab Ayam')
   await expect(page.locator('.menu-card').first().getByText('Unggulan')).toBeVisible()
-  await page.getByRole('button', { name: 'Cari menu' }).click()
   await page.getByRole('searchbox', { name: 'Cari menu' }).fill('kopi')
   await expect(page.getByText('Es Kopi')).toBeVisible()
   await expect(page.getByText('Kebab Ayam')).toBeHidden()
@@ -478,7 +486,7 @@ test('menu dapat dicari, ditambahkan, dan dikirim satu kali', async ({ page }) =
 
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await expect(page.locator('#cartFab')).toBeVisible()
-  await expect(page.locator('#fabCount')).toHaveText('1 item')
+  await expect(page.locator('#fabCount')).toHaveText('1')
 
   await page.locator('#cartFabBtn').click()
   await expect(page.getByRole('dialog', { name: 'Keranjang' })).toBeVisible()
@@ -488,7 +496,7 @@ test('menu dapat dicari, ditambahkan, dan dikirim satu kali', async ({ page }) =
   await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeVisible()
   await expect(page.locator('#successNum')).toHaveText('ORD-001')
   const submitted = await page.evaluate(
-    () => window.__rpcCalls.filter(call => call.name === 'create_self_order'),
+    () => window.__rpcCalls.filter(call => call.name === 'submit_qr_order'),
   )
   expect(submitted).toHaveLength(1)
   expect(submitted[0].args.p_customer_name).toBe('Budi')
@@ -504,7 +512,7 @@ test('catatan tersimpan per menu dan terpisah dari catatan pesanan', async ({ pa
   await page.getByRole('button', { name: 'Simpan Catatan' }).click()
 
   await expect(page.locator('#cartItems')).toContainText('Tanpa bawang, sambal dipisah')
-  await page.getByRole('button', { name: 'Tutup keranjang' }).click()
+  await page.getByRole('button', { name: 'Kembali ke menu' }).click()
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await page.locator('#cartFabBtn').click()
   await expect(page.locator('.cart-item')).toHaveCount(2)
@@ -515,7 +523,7 @@ test('catatan tersimpan per menu dan terpisah dari catatan pesanan', async ({ pa
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
   const request = await page.evaluate(() => window.__rpcCalls
-    .find(call => call.name === 'create_self_order')?.args)
+    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args)
   expect(request.p_items).toHaveLength(2)
   expect(request.p_items.map(item => item.notes)).toEqual([
     'Tanpa bawang, sambal dipisah',
@@ -552,7 +560,7 @@ test('topping dapat diganti dan ditambah tanpa menghapus item keranjang', async 
   await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
   const submittedItem = await page.evaluate(() => window.__rpcCalls
-    .find(call => call.name === 'create_self_order')?.args?.p_items?.[0])
+    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_items?.[0])
   expect(submittedItem.notes).toBe('Saus dipisah')
   expect(submittedItem.options.map(option => option.option_name)).toEqual([
     'Telur',
@@ -672,7 +680,7 @@ test('keranjang lama mematuhi topping wajib dan pilihan tunggal terbaru', async 
     ],
   })
 
-  await expect(page.locator('#fabCount')).toHaveText('1 item')
+  await expect(page.locator('#fabCount')).toHaveText('1')
   const stored = await page.evaluate(() => JSON.parse(
     localStorage.getItem('t420_cart_outlet-1_table-1_dine_in'),
   ))
@@ -743,7 +751,7 @@ test('jumlah item keranjang lama dibatasi dan tidak dapat melewati batas', async
   await openMenu(page, {
     cart: [{ id: 'menu-2', cartId: 'qty-lama', quantity: 999 }],
   })
-  await expect(page.locator('#fabCount')).toHaveText('100 item')
+  await expect(page.locator('#fabCount')).toHaveText('100')
   await page.locator('#cartFabBtn').click()
   await page.locator('.cart-item [data-action="inc"]').click()
   await expect(page.locator('.cart-item .qty-num')).toHaveText('100')
@@ -768,7 +776,7 @@ test('keranjang lama memakai harga terbaru dan membuang menu yang sudah dihapus'
     ],
   })
 
-  await expect(page.locator('#fabCount')).toHaveText('2 item')
+  await expect(page.locator('#fabCount')).toHaveText('2')
   await expect(page.locator('#fabTotal')).toHaveText(/Rp\s*40\.000/)
   await page.locator('#cartFabBtn').click()
   await expect(page.locator('#cartItems').getByText('Kebab Ayam')).toBeVisible()
@@ -788,7 +796,7 @@ test('gangguan jaringan dapat dicoba ulang dengan ID sama pada WebView lama', as
 
   const requestIds = await page.evaluate(() =>
     window.__rpcCalls
-      .filter(call => call.name === 'create_self_order')
+      .filter(call => call.name === 'submit_qr_order')
       .map(call => call.args.p_request_id),
   )
   expect(requestIds).toHaveLength(2)
@@ -839,7 +847,7 @@ test('member earning-only ikut ke order tanpa membuka lookup atau penukaran poin
       ['find_loyalty_member_by_phone', 'validate_loyalty_redeem', 'validate_promo_code']
         .map(name => [name, window.__rpcCalls.filter(call => call.name === name).length]),
     ),
-    orderArgs: window.__rpcCalls.find(call => call.name === 'create_self_order')?.args,
+    orderArgs: window.__rpcCalls.find(call => call.name === 'submit_qr_order')?.args,
   }))
   expect(counts).toEqual({
     find_loyalty_member_by_phone: 0,
@@ -878,7 +886,7 @@ test('nomor member yang belum valid ditolak sebelum membuat order', async ({ pag
 
   await expect(page.locator('#toast')).toContainText('Nomor HP member belum valid')
   const attempts = await page.evaluate(() =>
-    window.__rpcCalls.filter(call => call.name === 'create_self_order'),
+    window.__rpcCalls.filter(call => ['submit_qr_order', 'create_self_order'].includes(call.name)),
   )
   expect(attempts).toHaveLength(0)
 })

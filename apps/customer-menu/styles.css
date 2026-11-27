@@ -1043,7 +1043,13 @@ body { background:#171719; }
     font-weight:850;
 }
 .menu-thumb img { width:100%; height:100%; object-fit:cover; border-radius:16px; }
-.featured-badge { display:none; }
+.featured-badge {
+    display:block;
+    top:8px;
+    left:8px;
+    max-width:calc(100% - 16px);
+    white-space:nowrap;
+}
 .btn-add {
     position:absolute;
     right:-5px;
@@ -1350,9 +1356,12 @@ body {
     gap: 12px;
 }
 
-.promo-banner,
+.promo-banner {
+    display: flex;
+}
+
 .recommendation-section {
-    display: none;
+    display: block;
 }
 
 .menu-section.menu-category-card {

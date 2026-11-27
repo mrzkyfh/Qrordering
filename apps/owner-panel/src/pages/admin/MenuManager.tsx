@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Plus, Pencil, Trash2, Search, ImageOff, Upload, X, FlaskConical } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, ImageOff, Upload, X, FlaskConical, Tags } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { removeImageAsset, uploadImageAsset } from '@/lib/imageStorage'
 import { useOutlet } from '@/hooks/useOutlet'
 import { useMenuCategories, useMenuItems, useDeleteMenuItem, useItemExtras, useSyncItemExtras } from '@/hooks/queries/useMenuItems'
 import { useIngredients } from '@/hooks/queries/useIngredients'
+import { useDepartments } from '@/hooks/queries/useDepartments'
 import { useMenuRecipes, useUpsertRecipe, useDeleteRecipe } from '@/hooks/queries/useMenuRecipes'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { NoOutlet } from '@/components/ui/NoOutlet'
@@ -24,10 +25,12 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CurrencyDisplay } from '@/components/ui/CurrencyDisplay'
 import { useToast } from '@/hooks/use-toast'
 import { humanizeError } from '@/lib/errorMessage'
 import type { MenuItem, MenuCategory, MenuExtra } from '@/types/database'
+import { CategoryForm } from './CategoryManager'
 
 const menuSchema = z.object({
   name: z.string().min(2, 'Nama minimal 2 karakter'),
@@ -591,8 +594,10 @@ export default function MenuManager() {
   const { activeOutletId } = useOutlet()
   const navigate = useNavigate()
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>()
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [search, setSearch] = useState('')
   const { data: categories = [] } = useMenuCategories(activeOutletId ?? '')
+  const { data: departments = [] } = useDepartments(activeOutletId ?? '')
   const { data: items = [], isLoading } = useMenuItems(activeOutletId ?? '', selectedCategory)
   const deleteMenu = useDeleteMenuItem()
   const { toast } = useToast()
@@ -606,9 +611,17 @@ export default function MenuManager() {
   return (
     <div className="space-y-4">
       <PageHeader title="Kelola Menu">
-        <Button onClick={() => navigate('/admin/menu/new')}>
-          <Plus className="mr-2 h-4 w-4" /> Tambah Menu
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setCategoryDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" /> Tambah Kategori
+          </Button>
+          <Button variant="outline" onClick={() => navigate('/admin/categories')}>
+            <Tags className="mr-2 h-4 w-4" /> Kelola Kategori
+          </Button>
+          <Button onClick={() => navigate('/admin/menu/new')}>
+            <Plus className="mr-2 h-4 w-4" /> Tambah Menu
+          </Button>
+        </div>
       </PageHeader>
 
       <div className="flex gap-2 flex-wrap">
@@ -705,6 +718,20 @@ export default function MenuManager() {
           )}
         </div>
       )}
+
+      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Tambah Kategori</DialogTitle>
+          </DialogHeader>
+          <CategoryForm
+            outletId={activeOutletId}
+            departments={departments}
+            defaultSortOrder={categories.length + 1}
+            onClose={() => setCategoryDialogOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
 
     </div>
   )

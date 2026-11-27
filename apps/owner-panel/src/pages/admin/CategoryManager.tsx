@@ -35,7 +35,7 @@ const schema = z.object({
 })
 type Values = z.infer<typeof schema>
 
-function CategoryForm({
+export function CategoryForm({
   outletId,
   category,
   departments,

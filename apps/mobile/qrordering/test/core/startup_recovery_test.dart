@@ -44,7 +44,7 @@ void main() {
     await tester.tap(find.text('Coba Lagi'));
     await tester.pump();
     expect(attempts, 2);
-    expect(find.text('Menyiapkan aplikasi kasir…'), findsOneWidget);
+    expect(find.text('Menyiapkan pesanan dan dapur…'), findsOneWidget);
 
     secondAttempt.complete();
     await tester.pumpAndSettle();

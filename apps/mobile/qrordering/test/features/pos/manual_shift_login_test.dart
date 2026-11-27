@@ -20,8 +20,9 @@ void main() {
     'lib/features/pos/presentation/pages/shift_page.dart',
   ).readAsStringSync();
 
-  test('login kasir tidak membuka atau memaksa shift', () {
-    expect(router, contains('KasirSessionHost'));
+  test('router aktif hanya membuka operasi pesanan dan dapur', () {
+    expect(router, contains('OperationsShell'));
+    expect(router, isNot(contains('KasirSessionHost')));
     expect(shell, isNot(contains('_OpenKasirScreen')));
     expect(shell, contains("title: const Text('Buka Kasir?')"));
     expect(shell, contains("child: const Text('Nanti Saja')"));

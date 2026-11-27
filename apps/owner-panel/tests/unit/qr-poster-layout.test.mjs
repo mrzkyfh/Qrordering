@@ -16,6 +16,6 @@ test('poster QR konsisten memakai A5 portrait di unduhan, cetak, dan preview', (
   assert.match(source, /aspect-\[148\/210\]/)
 })
 
-test('poster QR tidak lagi memuat kalimat pesan langsung dari meja', () => {
-  assert.doesNotMatch(source, /PESAN LANGSUNG DARI MEJA/i)
+test('poster QR memuat identitas pemesanan langsung dari meja', () => {
+  assert.match(source, /Pesan langsung dari meja Anda/i)
 })

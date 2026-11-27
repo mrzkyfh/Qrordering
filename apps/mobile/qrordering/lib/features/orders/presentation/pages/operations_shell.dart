@@ -13,23 +13,8 @@ class OperationsShell extends StatelessWidget {
     final profileActive = GoRouterState.of(context).uri.path == '/profile';
     return Scaffold(
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: profileActive ? 1 : 0,
-        onDestinationSelected: (index) =>
-            context.go(index == 0 ? '/orders' : '/profile'),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.soup_kitchen_outlined),
-            selectedIcon: Icon(Icons.soup_kitchen),
-            label: 'Pesanan & Dapur',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
-      ),
+      // Layar operasional dipakai sebagai display outlet. Navigasi bawah
+      // mengurangi tinggi kanban; tombol profil tersedia di header layar.
       floatingActionButton: profileActive
           ? FloatingActionButton.extended(
               onPressed: () =>

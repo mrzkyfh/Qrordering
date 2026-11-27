@@ -57,6 +57,37 @@ class OrderPaymentSnapshot {
   double get remaining => (totalAmount - paidTotal).clamp(0, double.infinity);
 }
 
+class PaymentClaim {
+  final String id;
+  final String orderId;
+  final String status;
+  final DateTime submittedAt;
+  final DateTime expiresAt;
+
+  const PaymentClaim({
+    required this.id,
+    required this.orderId,
+    required this.status,
+    required this.submittedAt,
+    required this.expiresAt,
+  });
+
+  factory PaymentClaim.fromJson(Map<String, dynamic> json) => PaymentClaim(
+    id: json['id'] as String,
+    orderId: json['order_id'] as String,
+    status: json['status'] as String? ?? 'PENDING',
+    submittedAt:
+        DateTime.tryParse(json['submitted_at'] as String? ?? '') ??
+        DateTime.tryParse(json['created_at'] as String? ?? '') ??
+        DateTime.now(),
+    expiresAt:
+        DateTime.tryParse(json['expires_at'] as String? ?? '') ??
+        DateTime.now(),
+  );
+
+  bool get pending => status == 'PENDING' || status == 'WAITING_VERIFICATION';
+}
+
 SalesPageResult salesPageResultFromPayload(Object? payload) {
   final root = payload is Map
       ? Map<String, dynamic>.from(payload)
@@ -633,6 +664,33 @@ class OrdersDatasource {
     await _client.rpc(
       'reject_invalid_qr_order',
       params: {'p_order_id': orderId, 'p_reason': reason.trim()},
+    );
+  }
+
+  Future<List<PaymentClaim>> fetchPaymentClaims(String outletId) async {
+    final data = await _client
+        .from('payment_claims')
+        .select('id, order_id, status, submitted_at, expires_at, created_at')
+        .eq('outlet_id', outletId)
+        .inFilter('status', ['PENDING', 'WAITING_VERIFICATION'])
+        .order('submitted_at', ascending: false);
+    return (data as List)
+        .map((row) => PaymentClaim.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
+  Future<void> reviewPaymentClaim(
+    String claimId,
+    String decision, {
+    String? reason,
+  }) async {
+    await _client.rpc(
+      'review_qris_payment_claim',
+      params: {
+        'p_claim_id': claimId,
+        'p_decision': decision,
+        'p_reason': reason?.trim(),
+      },
     );
   }
 

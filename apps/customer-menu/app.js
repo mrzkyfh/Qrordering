@@ -490,6 +490,32 @@ function renderMenu() {
         return
     }
 
+    const featuredItems = items.filter(item => item.is_featured)
+    appendMenuSection(catalog, {
+        id: 'menu-recommendation',
+        title: 'Rekomendasi Produk',
+        icon: '⭐',
+        items: featuredItems,
+        recommendation: true,
+    })
+
+    // Desain terbaru menampilkan hingga tiga banner promo aktif di bagian
+    // paling atas katalog. Sumbernya tetap promo produk yang sudah tervalidasi
+    // backend, sehingga banner kedaluwarsa tidak ikut tampil.
+    if (!search && state.selectedCat !== 'promo') {
+        let shown = 0
+        for (const promo of state.productPromos) {
+            if (shown >= 3) break
+            const itemId = Array.isArray(promo.menu_item_ids)
+                ? promo.menu_item_ids.find(id => items.some(item => item.id === id))
+                : null
+            const item = itemId ? items.find(entry => entry.id === itemId) : null
+            if (!item) continue
+            appendPromoBanner(catalog, promo, item)
+            shown += 1
+        }
+    }
+
     const categorizedIds = new Set()
     for (const category of state.categories) {
         const categoryItems = items.filter(item => item.category_id === category.id)
@@ -564,6 +590,7 @@ function createCard(item, { recommendation = false, categoryIcon = '🍽️' } =
             </div>
         </div>
         <div class="menu-thumb">
+            ${item.is_featured ? '<span class="featured-badge">★ Unggulan</span>' : ''}
             ${imageUrl
                 ? `<img src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy">`
                 : `<span class="menu-thumb-fallback" aria-hidden="true">${esc(categoryIcon)}</span>`}

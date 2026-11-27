@@ -13,7 +13,7 @@ test('tambah dan edit menu menggunakan halaman khusus', () => {
   assert.match(router, /path: 'admin\/menu\/:menuItemId\/edit'/)
   assert.match(menuManager, /navigate\('\/admin\/menu\/new'\)/)
   assert.match(menuManager, /navigate\(`\/admin\/menu\/\$\{item\.id\}\/edit`\)/)
-  assert.doesNotMatch(menuManager, /<Dialog open=/)
+  assert.match(menuManager, /<CategoryForm/)
   assert.match(editor, /<MenuItemForm/)
   assert.match(editor, /max-w-4xl/)
 })
