@@ -134,10 +134,15 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
             .where((d) => d.name.toLowerCase().contains(_query.toLowerCase()))
             .toList();
 
-  Future<void> _addDevice() async {
-    final jenis = await _pickJenisPerangkat(context);
-    if (jenis == null || !mounted) return;
-    final conn = await _pickKoneksi(context);
+  Future<void> _addDevice({
+    String? forcedConnection,
+    String? forcedJenis,
+  }) async {
+    // Aplikasi mejaku beroperasi sebagai konfirmasi pesanan dan dapur.
+    // Printer baru selalu disiapkan untuk tiket dapur, tanpa alur kasir lama.
+    final jenis = forcedJenis ?? 'dapur';
+    if (!mounted) return;
+    final conn = forcedConnection ?? await _pickKoneksi(context);
     if (conn == null || !mounted) return;
 
     String name = _jenisLabels[jenis] ?? 'Printer';
@@ -322,6 +327,7 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
         child: Column(
           children: [
             _topbar(),
+            _bluetoothConnectCard(),
             _searchBar(),
             Expanded(
               child: _loading
@@ -380,6 +386,86 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
       ],
     ),
   );
+
+  /// Jalur paling singkat untuk perangkat dapur: pengguna tidak perlu
+  /// menebak bahwa tombol "Tambah Perangkat" memuat proses pairing Bluetooth.
+  /// Pemilihan peran printer tetap dilakukan lebih dulu agar registry printer
+  /// dan cetak otomatis menggunakan konfigurasi yang sama seperti wizard lama.
+  Widget _bluetoothConnectCard() {
+    final bluetoothPrinters = _devices
+        .where((device) => !device.isLan)
+        .toList();
+    final connected = bluetoothPrinters.where(_isConnected).length;
+    final status = connected > 0
+        ? '$connected printer Bluetooth terhubung'
+        : bluetoothPrinters.isEmpty
+        ? 'Belum ada printer Bluetooth tersambung'
+        : '${bluetoothPrinters.length} printer tersimpan, belum terhubung';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 2),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE6FFFA),
+        border: Border.all(color: const Color(0xFF99F6E4)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F766E),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.bluetooth, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Printer Bluetooth',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF134E4A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  status,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF0F766E),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _loading
+                ? null
+                : () =>
+                      _addDevice(forcedConnection: 'bt', forcedJenis: 'dapur'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF0F766E),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(bluetoothPrinters.isEmpty ? 'Hubungkan' : 'Tambah'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _addButton({required double height, bool large = false}) =>
       GestureDetector(
@@ -469,10 +555,8 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
           ),
         ),
         const SizedBox(height: 12),
-        // Dulu menyebut "barcode scanner", padahal wizard hanya menawarkan
-        // Printer Kasir & Printer Dapur — menjanjikan yang tak bisa dipilih.
         const Text(
-          'Tambah printer kasir atau printer dapur\nuntuk mulai mencetak',
+          'Hubungkan printer dapur\nuntuk mulai mencetak tiket pesanan',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11, color: Color(0xFFBBBBBB), height: 1.6),
         ),
@@ -1243,7 +1327,7 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
@@ -1306,12 +1390,11 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
             labelStyle: TextStyle(fontWeight: FontWeight.w700),
             tabs: [
               Tab(text: 'Tipe'),
-              Tab(text: 'Struk'),
               Tab(text: 'Dapur'),
             ],
           ),
         ),
-        body: TabBarView(children: [_tipeTab(), _strukTab(), _dapurTab()]),
+        body: TabBarView(children: [_tipeTab(), _dapurTab()]),
       ),
     );
   }
@@ -1398,20 +1481,6 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
           style: TextStyle(fontWeight: FontWeight.w500),
         ),
       ),
-      const SizedBox(height: 16),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        activeThumbColor: _teal,
-        title: const Text('Jadikan printer struk default'),
-        subtitle: const Text(
-          'Printer ini dipakai sebagai tujuan utama cetak struk.',
-          style: TextStyle(fontSize: 11, color: _muted),
-        ),
-        value: _isDefault,
-        onChanged: _p.strukEnabled
-            ? (v) => setState(() => _isDefault = v)
-            : null,
-      ),
       if (_health != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -1433,41 +1502,6 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
               )
             : const Icon(Icons.network_check, size: 17),
         label: const Text('Cek Koneksi'),
-      ),
-    ],
-  );
-
-  Widget _strukTab() => ListView(
-    padding: const EdgeInsets.all(20),
-    children: [
-      _switch(
-        'Aktifkan Struk',
-        _p.strukEnabled,
-        (v) => setState(() => _p = _p.copyWith(strukEnabled: v)),
-        subtitle: 'Printer ini mencetak struk pelanggan.',
-      ),
-      // Label dulu cuma "Autoprint Bayar" — persis sama dengan toggle di tab
-      // Dapur, padahal yang satu mencetak STRUK dan satunya TIKET DAPUR.
-      _switch(
-        'Cetak struk otomatis saat order QR masuk',
-        _p.strukAutoOrder,
-        (v) => setState(() => _p = _p.copyWith(strukAutoOrder: v)),
-        subtitle: _p.strukAutoOrder
-            ? 'Struk bertanda belum dibayar keluar saat pesanan QR diterima.'
-            : 'Pesanan QR tetap masuk ke daftar tanpa mencetak struk pelanggan.',
-      ),
-      _switch(
-        'Cetak struk otomatis saat bayar',
-        _p.strukAutoBayar,
-        (v) => setState(() => _p = _p.copyWith(strukAutoBayar: v)),
-        subtitle: _p.strukAutoBayar
-            ? 'Struk keluar sendiri begitu pembayaran selesai.'
-            : 'Struk hanya keluar bila dicetak manual dari Daftar Order.',
-      ),
-      const SizedBox(height: 8),
-      _copiesRow(
-        value: _p.copies,
-        onChanged: (n) => setState(() => _p = _p.copyWith(copies: n)),
       ),
     ],
   );
@@ -1856,20 +1890,6 @@ class _AturKategoriPageState extends State<_AturKategoriPage> {
     );
   }
 }
-
-// ── Dialog "Pilih Jenis Perangkat" (kustom, sesuai spesifikasi desain) ────────
-// Mengembalikan key jenis ('kasir'|'dapur'|'label'|'alamat'|'terpusat'|'scanner')
-// via Navigator.pop, atau null bila dibatalkan. Tidak mengubah logika perangkat.
-Future<String?> _pickJenisPerangkat(BuildContext context) => _showOptionPicker(
-  context,
-  title: 'Pilih Jenis Perangkat',
-  subtitle: 'Pilih satu jenis perangkat',
-  confirmLabel: 'Pilih Perangkat',
-  options: const [
-    _OptItem('kasir', 'Printer Kasir', 'Cetak struk transaksi'),
-    _OptItem('dapur', 'Printer Dapur', 'Cetak tiket order dapur'),
-  ],
-);
 
 // Opsi 'usb' dihapus: memilihnya selalu berakhir "belum didukung" SETELAH user
 // menjawab dua dialog. Menawarkan pilihan yang pasti gagal bukan fitur.

@@ -7,7 +7,8 @@ const source = await readFile(
   'utf8',
 )
 
-test('foto menu memenuhi preview unggahan dan kartu daftar menu tanpa gepeng', () => {
+test('foto menu memenuhi preview unggahan tanpa menambahkan gambar ke thumbnail inisial daftar', () => {
   const fitImages = source.match(/h-full w-full object-cover/g) ?? []
-  assert.equal(fitImages.length, 2)
+  assert.equal(fitImages.length, 1)
+  assert.match(source, /item\.name\.slice\(0, 2\)\.toUpperCase\(\)/)
 })

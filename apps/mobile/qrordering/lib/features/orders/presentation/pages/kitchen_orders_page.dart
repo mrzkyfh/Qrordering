@@ -81,6 +81,8 @@ class _BoardState extends State<_Board> {
       context,
     ).showSnackBar(SnackBar(content: Text(state.error!))),
     builder: (context, state) {
+      final auth = context.read<AuthBloc>().state;
+      final profile = auth is AuthAuthenticated ? auth.profile : null;
       final orders =
           state.activeOrders
               .where((o) => o.orderType == OrderType.selfOrder)
@@ -97,7 +99,8 @@ class _BoardState extends State<_Board> {
                 kitchen: kitchen,
                 claimCount: claims.length,
                 onMode: (v) => setState(() => kitchen = v),
-                onRefresh: _refresh,
+                staffName: profile?.fullName ?? 'Petugas',
+                staffRole: _staffRoleLabel(profile?.role.value),
               ),
               Expanded(
                 child: state.loading && orders.isEmpty
@@ -125,12 +128,14 @@ class _TopBar extends StatelessWidget {
     required this.kitchen,
     required this.claimCount,
     required this.onMode,
-    required this.onRefresh,
+    required this.staffName,
+    required this.staffRole,
   });
   final bool kitchen;
   final int claimCount;
   final ValueChanged<bool> onMode;
-  final VoidCallback onRefresh;
+  final String staffName;
+  final String staffRole;
   @override
   Widget build(BuildContext context) => Container(
     height: 64,
@@ -145,62 +150,74 @@ class _TopBar extends StatelessWidget {
     ),
     child: Row(
       children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: const BoxDecoration(
-            color: AppColors.primary,
-            shape: BoxShape.circle,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            'assets/images/logo.png',
+            width: 36,
+            height: 36,
+            fit: BoxFit.cover,
           ),
-          child: const Icon(Icons.qr_code_rounded, color: Colors.white),
         ),
         const SizedBox(width: 12),
-        Text(
-          kitchen ? 'Dapur' : 'Petugas',
-          style: TextStyle(
-            color: kitchen ? Colors.white : const Color(0xFF20242A),
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
+        InkWell(
+          onTap: () => onMode(!kitchen),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              kitchen ? 'Dapur' : 'Petugas',
+              style: TextStyle(
+                color: kitchen ? Colors.white : const Color(0xFF20242A),
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         ),
         const Spacer(),
-        SegmentedButton<bool>(
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(
-              value: false,
-              icon: Badge(
-                isLabelVisible: claimCount > 0,
-                label: Text('$claimCount'),
-                child: const Icon(Icons.verified_outlined),
+        if (kitchen) ...[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: Color(0xFF35E887),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Text('Terhubung', style: TextStyle(color: Colors.white60)),
+          const SizedBox(width: 24),
+          Text(
+            '${DateTime.now().hour.toString().padLeft(2, '0')}.${DateTime.now().minute.toString().padLeft(2, '0')}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ] else ...[
+          if (claimCount > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(99),
               ),
-              label: const Text('Petugas'),
+              child: Text(
+                '$claimCount klaim QRIS perlu dicek',
+                style: const TextStyle(
+                  color: Color(0xFF78350F),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-            const ButtonSegment(
-              value: true,
-              icon: Icon(Icons.soup_kitchen_outlined),
-              label: Text('Dapur'),
-            ),
-          ],
-          selected: {kitchen},
-          onSelectionChanged: (v) => onMode(v.first),
-          style: ButtonStyle(
-            foregroundColor: WidgetStatePropertyAll(
-              kitchen ? Colors.white : null,
-            ),
+          if (claimCount > 0) const SizedBox(width: 18),
+          TextButton(
+            onPressed: () => context.go('/profile'),
+            child: Text('$staffName · $staffRole'),
           ),
-        ),
-        IconButton(
-          onPressed: onRefresh,
-          icon: Icon(Icons.refresh, color: kitchen ? Colors.white70 : null),
-        ),
-        IconButton(
-          onPressed: () => context.go('/profile'),
-          icon: Icon(
-            Icons.account_circle_outlined,
-            color: kitchen ? Colors.white70 : null,
-          ),
-        ),
+        ],
       ],
     ),
   );
@@ -372,7 +389,7 @@ class _KitchenCard extends StatelessWidget {
             ],
           ),
           Text(
-            '◷ ${_duration(mins)}${mins >= 10 ? ' · Lama' : ' menunggu'}',
+            '${_duration(mins)}${mins >= 10 ? ' · Lama' : ' menunggu'}',
             style: TextStyle(
               color: mins >= 10
                   ? const Color(0xFFFFD21F)
@@ -552,6 +569,9 @@ class _StaffState extends State<_Staff> {
                       onDecision: (paid) =>
                           _decide(selected, byOrder[selected.id], paid),
                       onTransfer: () => _transfer(selected),
+                      onComplete: selected.status == OrderStatus.ready
+                          ? () => _complete(selected)
+                          : null,
                       onRefund: selected.hasPayment
                           ? () async {
                               final changed = await showRefundOrderDialog(
@@ -597,6 +617,12 @@ class _StaffState extends State<_Staff> {
               Navigator.of(sheetContext).pop();
               await _transfer(order);
             },
+            onComplete: order.status == OrderStatus.ready
+                ? () async {
+                    Navigator.of(sheetContext).pop();
+                    await _complete(order);
+                  }
+                : null,
             onRefund: order.hasPayment
                 ? () async {
                     final changed = await showRefundOrderDialog(
@@ -663,35 +689,13 @@ class _StaffState extends State<_Staff> {
     try {
       final tables = await widget.datasource.fetchTables(order.outletId);
       if (!mounted) return;
-      final target = await showModalBottomSheet<Map<String, dynamic>>(
+      final target = await showDialog<Map<String, dynamic>>(
         context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-            children: [
-              Text(
-                'Pindahkan pesanan ${_code(order)}',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 4),
-              Text('Dari Meja ${order.tableNumber ?? '-'} ke meja lain.'),
-              const SizedBox(height: 16),
-              for (final table in tables.where((t) => t['id'] != order.tableId))
-                ListTile(
-                  leading: const Icon(Icons.table_restaurant_outlined),
-                  title: Text('Meja ${table['table_number']}'),
-                  subtitle: Text(
-                    table['status'] == 'occupied' ? 'Terisi' : 'Kosong',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(sheetContext, table),
-                ),
-            ],
-          ),
+        barrierDismissible: false,
+        builder: (dialogContext) => _TransferTableDialog(
+          order: order,
+          tables: tables,
+          orders: widget.orders,
         ),
       );
       if (target == null) return;
@@ -709,30 +713,10 @@ class _StaffState extends State<_Staff> {
                 }.contains(candidate.status),
           )
           .firstOrNull;
-      if (targetOrder != null) {
-        if (!mounted) return;
-        final merge = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Meja tujuan masih terisi'),
-            content: Text(
-              'Meja ${target['table_number']} memiliki pesanan '
-              '${_code(targetOrder)}. Gabungkan kedua pesanan?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Gabungkan pesanan'),
-              ),
-            ],
-          ),
-        );
-        if (merge != true) return;
+      if (targetOrder != null && target['_merge'] == true) {
         await widget.datasource.mergeOrders(order.id, targetOrder.id);
+      } else if (targetOrder != null) {
+        return;
       } else {
         await widget.datasource.transferTable(order.id, targetTableId);
       }
@@ -744,6 +728,316 @@ class _StaffState extends State<_Staff> {
         );
       }
     }
+  }
+
+  Future<void> _complete(Order order) async {
+    if (saving || order.status != OrderStatus.ready) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Selesaikan pesanan?'),
+        content: Text(
+          'Pastikan pesanan ${_code(order)} sudah diantar ke '
+          'Meja ${order.tableNumber ?? '-'}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Sudah diantar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => saving = true);
+    try {
+      await widget.datasource.updateOrderStatus(order.id, OrderStatus.served);
+      selectedId = null;
+      await widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pesanan berhasil diselesaikan.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyelesaikan pesanan: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+}
+
+class _TransferTableDialog extends StatefulWidget {
+  const _TransferTableDialog({
+    required this.order,
+    required this.tables,
+    required this.orders,
+  });
+  final Order order;
+  final List<Map<String, dynamic>> tables;
+  final List<Order> orders;
+
+  @override
+  State<_TransferTableDialog> createState() => _TransferTableDialogState();
+}
+
+class _TransferTableDialogState extends State<_TransferTableDialog> {
+  Map<String, dynamic>? selected;
+  bool merge = false;
+
+  bool _hasActiveOrder(String? tableId) => widget.orders.any(
+    (candidate) =>
+        candidate.id != widget.order.id &&
+        candidate.tableId == tableId &&
+        !const {
+          OrderStatus.cancelled,
+          OrderStatus.void_,
+          OrderStatus.served,
+          OrderStatus.paid,
+        }.contains(candidate.status),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final tables = [
+      ...widget.tables,
+    ]..sort((a, b) => '${a['table_number']}'.compareTo('${b['table_number']}'));
+    final selectedOccupied =
+        selected != null && _hasActiveOrder(selected!['id']?.toString());
+    return Dialog(
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 650, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 24, 20, 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pindahkan pesanan ${_code(widget.order)}',
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Dari Meja ${widget.order.tableNumber ?? '-'} ke meja lain. '
+                          'Pelanggan melihat nomor meja baru otomatis.',
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: TextButton.styleFrom(
+                      backgroundColor: const Color(0xFFF1F3F5),
+                      foregroundColor: AppColors.textPrimary,
+                    ),
+                    child: const Text('Tutup'),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = constraints.maxWidth < 480 ? 3 : 4;
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: tables.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
+                                childAspectRatio: 1.65,
+                              ),
+                          itemBuilder: (context, index) {
+                            final table = tables[index];
+                            final id = table['id']?.toString();
+                            final origin = id == widget.order.tableId;
+                            final chosen = id == selected?['id']?.toString();
+                            final occupied =
+                                _hasActiveOrder(id) ||
+                                table['status'] == 'occupied';
+                            final enabled = !origin;
+                            return InkWell(
+                              onTap: !enabled
+                                  ? null
+                                  : () => setState(() {
+                                      selected = table;
+                                      if (!occupied) merge = false;
+                                    }),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: origin
+                                      ? const Color(0xFFFFF0BF)
+                                      : chosen
+                                      ? AppColors.primary
+                                      : occupied
+                                      ? const Color(0xFFF3F4F6)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: origin
+                                        ? const Color(0xFFF59E0B)
+                                        : chosen
+                                        ? AppColors.primary
+                                        : AppColors.border,
+                                    width: chosen || origin ? 2 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${table['table_number']}',
+                                      style: TextStyle(
+                                        color: chosen
+                                            ? Colors.white
+                                            : occupied && !origin
+                                            ? AppColors.textDisabled
+                                            : AppColors.textPrimary,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    Text(
+                                      origin
+                                          ? 'Asal'
+                                          : chosen
+                                          ? 'Tujuan'
+                                          : occupied
+                                          ? 'Terisi'
+                                          : 'Kosong',
+                                      style: TextStyle(
+                                        color: chosen
+                                            ? Colors.white
+                                            : origin
+                                            ? const Color(0xFF804000)
+                                            : occupied
+                                            ? AppColors.textDisabled
+                                            : AppColors.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: AppColors.border),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Gabung dengan meja tujuan',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                                Text(
+                                  'Aktifkan jika tamu duduk bersama dan tagihan jadi satu.',
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: merge,
+                            onChanged: selectedOccupied
+                                ? (value) => setState(() => merge = value)
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(28, 16, 28, 20),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Batal'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed: selected == null || (selectedOccupied && !merge)
+                        ? null
+                        : () => Navigator.pop(context, {
+                            ...selected!,
+                            '_merge': merge,
+                          }),
+                    child: Text(
+                      selected == null
+                          ? 'Pilih meja tujuan'
+                          : merge
+                          ? 'Gabungkan pesanan'
+                          : 'Pindah ke Meja ${selected!['table_number']}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -775,28 +1069,32 @@ class _StaffList extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            _Chip(
-              label: 'Perlu verifikasi',
-              count: verificationCount,
-              active: filter == _StaffFilter.verification,
-              onTap: () => onFilterChanged(_StaffFilter.verification),
-            ),
-            _Chip(
-              label: 'Menunggu bayar',
-              count: waitingCount,
-              active: filter == _StaffFilter.waiting,
-              onTap: () => onFilterChanged(_StaffFilter.waiting),
-            ),
-            _Chip(
-              label: 'Diproses',
-              count: processedCount,
-              active: filter == _StaffFilter.processed,
-              onTap: () => onFilterChanged(_StaffFilter.processed),
-            ),
-          ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _Chip(
+                label: 'Perlu verifikasi',
+                count: verificationCount,
+                active: filter == _StaffFilter.verification,
+                onTap: () => onFilterChanged(_StaffFilter.verification),
+              ),
+              const SizedBox(width: 8),
+              _Chip(
+                label: 'Menunggu bayar',
+                count: waitingCount,
+                active: filter == _StaffFilter.waiting,
+                onTap: () => onFilterChanged(_StaffFilter.waiting),
+              ),
+              const SizedBox(width: 8),
+              _Chip(
+                label: 'Diproses',
+                count: processedCount,
+                active: filter == _StaffFilter.processed,
+                onTap: () => onFilterChanged(_StaffFilter.processed),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         Expanded(
@@ -814,12 +1112,12 @@ class _StaffList extends StatelessWidget {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: selectedId == o.id
-                              ? const Color(0xFFFFF8F8)
+                              ? const Color(0xFFF0FDFA)
                               : Colors.white,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: selectedId == o.id
-                                ? AppColors.error
+                                ? AppColors.primary
                                 : const Color(0xFFDDE1E5),
                             width: selectedId == o.id ? 2 : 1,
                           ),
@@ -900,6 +1198,7 @@ class _Detail extends StatelessWidget {
     required this.onCheck,
     required this.onDecision,
     required this.onTransfer,
+    this.onComplete,
     this.onRefund,
   });
   final Order order;
@@ -910,119 +1209,13 @@ class _Detail extends StatelessWidget {
   final void Function(int, bool) onCheck;
   final ValueChanged<bool> onDecision;
   final VoidCallback onTransfer;
+  final Future<void> Function()? onComplete;
   final Future<void> Function()? onRefund;
   @override
-  Widget build(BuildContext context) => Container(
-    color: Colors.white,
-    padding: const EdgeInsets.all(28),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Pesanan ${_code(order)} · Meja ${order.tableNumber ?? '-'} · ${claim == null ? 'Belum bayar' : 'QRIS'}',
-                style: const TextStyle(
-                  color: Colors.black54,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF0BF),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Text(
-                claim == null ? 'Menunggu pembayaran' : 'Menunggu verifikasi',
-                style: const TextStyle(
-                  color: Color(0xFF804000),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-        Text(
-          _rupiah(order.totalAmount),
-          style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 22),
-        if (order.status == OrderStatus.draft)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F7F8),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  claim == null
-                      ? 'Validasi pesanan pelanggan'
-                      : 'Cocokkan dengan mutasi merchant',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
-                for (var i = 0; i < checks.length; i++)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: checks[i],
-                    onChanged: (v) => onCheck(i, v ?? false),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(
-                      [
-                        'Nominal sama persis: ${_rupiah(order.totalAmount)}',
-                        'Waktu masuk sesuai klaim',
-                        'Pembayaran belum dipakai untuk pesanan lain',
-                      ][i],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (order.status == OrderStatus.draft) const SizedBox(height: 16),
-        if (order.status == OrderStatus.draft)
-          TextField(
-            controller: note,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Catatan verifikasi',
-              hintText: 'Wajib diisi bila belum cocok',
-              border: OutlineInputBorder(),
-            ),
-          ),
-        const SizedBox(height: 16),
-        const Divider(),
-        for (final item in order.items ?? const <OrderItem>[])
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${item.quantity}× ${item.menuItem?.name ?? 'Menu'}',
-                  ),
-                ),
-                Text(_rupiah(item.subtotal)),
-              ],
-            ),
-          ),
-        if ((order.customerOrderNote ?? '').isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'Catatan pelanggan: ${order.customerOrderNote}',
-              style: const TextStyle(color: Colors.black54),
-            ),
-          ),
-        const Spacer(),
-        if (order.status == OrderStatus.draft)
-          Row(
+  Widget build(BuildContext context) {
+    final draft = order.status == OrderStatus.draft;
+    final actions = draft
+        ? Row(
             children: [
               Expanded(
                 child: SizedBox(
@@ -1030,8 +1223,8 @@ class _Detail extends StatelessWidget {
                   child: OutlinedButton(
                     onPressed: saving ? null : () => onDecision(false),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
-                      side: const BorderSide(color: AppColors.error),
+                      foregroundColor: AppColors.textPrimary,
+                      side: const BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1067,40 +1260,185 @@ class _Detail extends StatelessWidget {
               ),
             ],
           )
-        else
-          Row(
+        : Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: SizedBox(
-                  height: 56,
-                  child: OutlinedButton.icon(
-                    onPressed: saving ? null : onTransfer,
-                    icon: const Icon(Icons.table_restaurant_outlined),
-                    label: const Text('Pindahkan meja'),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: OutlinedButton(
+                        onPressed: saving ? null : onTransfer,
+                        child: const Text('Pindahkan meja'),
+                      ),
+                    ),
                   ),
-                ),
+                  if (onComplete != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          onPressed: saving ? null : () => onComplete!(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                          ),
+                          child: const Text(
+                            'Selesaikan pesanan',
+                            style: TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               if (onRefund != null) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 56,
-                    child: OutlinedButton.icon(
-                      onPressed: saving ? null : () => onRefund!(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                      ),
-                      icon: const Icon(Icons.currency_exchange),
-                      label: const Text('Batalkan & refund'),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: saving ? null : () => onRefund!(),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.error,
                     ),
+                    child: const Text('Batalkan & refund'),
                   ),
                 ),
               ],
             ],
+          );
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Pesanan ${_code(order)} · Meja ${order.tableNumber ?? '-'} · ${claim == null ? 'Belum bayar' : 'QRIS'}',
+                  style: const TextStyle(
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF0BF),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  claim == null ? 'Menunggu pembayaran' : 'Menunggu verifikasi',
+                  style: const TextStyle(
+                    color: Color(0xFF804000),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
-      ],
-    ),
-  );
+          Text(
+            _rupiah(order.totalAmount),
+            style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (draft)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF7F7F8),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            claim == null
+                                ? 'Validasi pesanan pelanggan'
+                                : 'Cocokkan dengan mutasi merchant',
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                          for (var i = 0; i < checks.length; i++)
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              value: checks[i],
+                              onChanged: (v) => onCheck(i, v ?? false),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(
+                                [
+                                  'Nominal sama persis: ${_rupiah(order.totalAmount)}',
+                                  'Waktu masuk sesuai klaim',
+                                  'Pembayaran belum dipakai untuk pesanan lain',
+                                ][i],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (draft) const SizedBox(height: 14),
+                  if (draft)
+                    TextField(
+                      controller: note,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Catatan verifikasi',
+                        hintText: 'Wajib diisi bila belum cocok',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  for (final item in order.items ?? const <OrderItem>[])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${item.quantity}× ${item.menuItem?.name ?? 'Menu'}',
+                            ),
+                          ),
+                          Text(_rupiah(item.subtotal)),
+                        ],
+                      ),
+                    ),
+                  if ((order.customerOrderNote ?? '').isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        'Catatan pelanggan: ${order.customerOrderNote}',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          actions,
+        ],
+      ),
+    );
+  }
 }
 
 class _Chip extends StatelessWidget {
@@ -1168,6 +1506,13 @@ String _staffOrderLabel(Order order, PaymentClaim? claim) {
     _ => order.status.label,
   };
 }
+
+String _staffRoleLabel(String? role) => switch (role) {
+  'owner' => 'Owner',
+  'admin' => 'Admin',
+  'kitchen' => 'Dapur',
+  _ => 'Pelayan',
+};
 
 Future<String?> _showRejectPaymentDialog(
   BuildContext context,

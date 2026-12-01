@@ -4,6 +4,34 @@
 
 @layer base {
   :root {
+    --mejaku-primary: #0f766e;
+    --mejaku-primary-dark: #115e59;
+    --mejaku-primary-tint: #ccfbf1;
+    --mejaku-primary-soft: #f0fdfa;
+    --mejaku-primary-border: #99f6e4;
+    --mejaku-text: #1f2328;
+    --mejaku-text-secondary: #6b7280;
+    --mejaku-text-tertiary: #9ca3af;
+    --mejaku-line: #e5e7eb;
+    --mejaku-line-soft: #eef0f2;
+    --mejaku-page: #f7f7f8;
+    --mejaku-list: #f3f4f6;
+    --mejaku-card: #ffffff;
+    --mejaku-success: #166534;
+    --mejaku-success-bg: #dcfce7;
+    --mejaku-warning: #78350f;
+    --mejaku-warning-bg: #fef3c7;
+    --mejaku-info: #1e3a8a;
+    --mejaku-info-bg: #dbeafe;
+    --mejaku-neutral: #374151;
+    --mejaku-neutral-bg: #e5e7eb;
+    --mejaku-danger: #991b1b;
+    --mejaku-danger-bg: #fee2e2;
+    --mejaku-destructive: #b91c1c;
+    --mejaku-amber: #f59e0b;
+    --mejaku-radius-button: 13px;
+    --mejaku-radius-card: 16px;
+    --mejaku-radius-chip: 10px;
     --background: 220 14% 97%;
     --foreground: 216 18% 12%;
     --card: 0 0% 100%;
@@ -18,12 +46,12 @@
     --muted-foreground: 216 10% 44%;
     --accent: 166 76% 90%;
     --accent-foreground: 175 69% 22%;
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 72% 42%;
     --destructive-foreground: 0 0% 100%;
     --border: 214 13% 88%;
     --input: 214 13% 82%;
     --ring: 175 77% 26%;
-    --radius: 0.9rem;
+    --radius: 0.875rem;
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 220 20% 20%;
     --sidebar-primary: 175 77% 26%;
@@ -66,6 +94,7 @@
     font-feature-settings: "rlig" 1, "calt" 1;
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     letter-spacing: -0.012em;
+    background: var(--mejaku-page);
   }
   button:focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
@@ -76,15 +105,14 @@
 }
 
 @layer components {
-  .admin-main { background: #f7f7f8; color: #1f2328; }
+  .admin-main { background: var(--mejaku-page); color: var(--mejaku-text); }
   .admin-main input, .admin-main select, .admin-main textarea { min-height: 44px; }
   .admin-main button:not([role="switch"]):not([data-radix-collection-item]) { min-height: 44px; }
-  .admin-card { @apply rounded-2xl border bg-white; border-color: #e5e7eb; }
-  .admin-section-title { @apply text-sm font-semibold; color: #1f2328; }
-  .admin-tabs { @apply flex items-center gap-1 overflow-x-auto rounded-xl border bg-white p-1; border-color: #e5e7eb; }
-  .admin-tab { @apply min-h-10 whitespace-nowrap rounded-lg px-4 text-sm font-medium; color: #6b7280; }
-  .admin-tab[data-active="true"] { background: #ccfbf1; color: #115e59; }
-  .rounded-lg, .rounded-md { border-radius: 14px; }
+  .admin-card { @apply border bg-white; border-color: var(--mejaku-line); border-radius: var(--mejaku-radius-card); }
+  .admin-section-title { @apply text-sm font-semibold; color: var(--mejaku-text); }
+  .admin-tabs { @apply flex items-center gap-1 overflow-x-auto border bg-white p-1; border-color: var(--mejaku-line); border-radius: 999px; }
+  .admin-tab { @apply min-h-10 whitespace-nowrap px-4 text-sm font-medium; color: var(--mejaku-text-secondary); border-radius: 999px; }
+  .admin-tab[data-active="true"] { background: var(--mejaku-primary-tint); color: var(--mejaku-primary-dark); }
   [data-radix-collection-item], button, input, textarea, select { transition: all 160ms ease; }
   main .bg-card, main [class*="rounded-lg"][class*="border"] {
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.035);

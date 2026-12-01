@@ -20,13 +20,13 @@ class PrinterGuidePage extends StatelessWidget {
             ),
             _step(
               '2',
-              'Tambahkan printer di perangkat',
-              'Buka Pengaturan → Perangkat, lalu tambah printer Bluetooth atau WiFi/LAN.',
+              'Hubungkan printer dapur',
+              'Buka Pengaturan → Printer Bluetooth, lalu hubungkan printer Bluetooth atau WiFi/LAN.',
             ),
             _step(
               '3',
-              'Pilih peran printer',
-              'Aktifkan peran Struk atau Dapur. Satu printer boleh memiliki dua peran.',
+              'Atur printer dapur',
+              'Aktifkan cetak tiket saat pesanan QR masuk dan pilih kategori yang dilayani.',
             ),
             _step(
               '4',

@@ -7,6 +7,7 @@ import '../../features/auth/presentation/pages/profile_page.dart';
 import '../../features/auth/presentation/pages/splash_page.dart';
 import '../../features/orders/presentation/pages/kitchen_orders_page.dart';
 import '../../features/orders/presentation/pages/operations_shell.dart';
+import '../../features/settings/presentation/pages/settings_hub_page.dart';
 
 class AppRouter {
   static final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -28,6 +29,10 @@ class AppRouter {
             builder: (_, _) => const KitchenOrdersPage(),
           ),
           GoRoute(path: '/profile', builder: (_, _) => const ProfilePage()),
+          GoRoute(
+            path: '/settings',
+            builder: (_, _) => const SettingsHubPage(),
+          ),
         ],
       ),
     ],

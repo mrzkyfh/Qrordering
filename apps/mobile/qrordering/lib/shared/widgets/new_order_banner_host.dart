@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../services/notification_service.dart';
 
@@ -94,7 +93,7 @@ class _BannerCard extends StatelessWidget {
       child: Material(
         elevation: 8,
         borderRadius: BorderRadius.circular(12),
-        color: AppColors.primary,
+        color: const Color(0xFF171B1E),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
@@ -103,16 +102,20 @@ class _BannerCard extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  width: 36,
+                  width: 44,
                   height: 36,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(99),
                   ),
-                  child: const Icon(
-                    Icons.notifications_active,
-                    color: Colors.white,
-                    size: 20,
+                  child: const Text(
+                    'Baru',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -130,7 +133,7 @@ class _BannerCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Total ${CurrencyFormatter.format(event.totalAmount)} — tap untuk proses',
+                        'Total ${CurrencyFormatter.format(event.totalAmount)}',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.92),
                           fontSize: 12,
@@ -139,10 +142,18 @@ class _BannerCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                TextButton(
+                  onPressed: onTap,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  child: const Text(
+                    'Buka',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+                TextButton(
                   onPressed: onClose,
-                  visualDensity: VisualDensity.compact,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                  child: const Text('Tutup'),
                 ),
               ],
             ),

@@ -69,9 +69,7 @@ function itemHasNote(item) {
 function applyNotesSetting() {
     const allowed = itemNotesAllowed()
     el('orderNotesGroup').classList.toggle('hidden', !allowed)
-    el('cartNotesGroup').classList.toggle('hidden', !allowed)
     if (!allowed) el('orderNotes').value = ''
-    if (!allowed) el('cartNotes').value = ''
 }
 
 function isMissingMenuSnapshotRpc(error) {
@@ -220,9 +218,6 @@ async function init() {
         }
         applyNotesSetting()
 
-        // Tombol Riwayat muncul kalau outlet ini pernah punya pesanan tersimpan
-        if (rememberedOrders().length > 0) el('historyBtn').classList.remove('hidden')
-
         // Show outlet name on splash
         el('splashOutletName').textContent = state.outlet.name || 'E-Menu'
         requestAnimationFrame(() => el('splashOutletName').classList.add('show'))
@@ -336,7 +331,13 @@ function toggleMenuSearch(forceOpen = null) {
     }
 }
 
-function appendMenuSection(container, { id, title, items, icon = '🍽️', recommendation = false }) {
+function categoryInitials(value) {
+    const words = String(value || 'Menu').trim().split(/\s+/).filter(Boolean)
+    if (words.length > 1) return `${words[0][0]}${words[1][0]}`.toUpperCase()
+    return words[0]?.slice(0, 2).toUpperCase() || 'ME'
+}
+
+function appendMenuSection(container, { id, title, items, recommendation = false }) {
     if (items.length === 0) return
     const section = document.createElement('section')
     section.className = `menu-section menu-category-card${recommendation ? ' recommendation-section' : ''}`
@@ -347,7 +348,7 @@ function appendMenuSection(container, { id, title, items, icon = '🍽️', reco
     heading.className = 'menu-section-title'
     heading.id = `${id}-title`
     heading.innerHTML = `
-        <span class="category-icon" aria-hidden="true">${esc(icon)}</span>
+        <span class="category-icon" aria-hidden="true">${esc(categoryInitials(title))}</span>
         <h2>${esc(title)}</h2>
         <span class="category-count">${items.length} menu</span>`
     section.appendChild(heading)
@@ -357,7 +358,7 @@ function appendMenuSection(container, { id, title, items, icon = '🍽️', reco
     for (const item of items) {
         sectionGrid.appendChild(createCard(item, {
             recommendation,
-            categoryIcon: icon,
+            categoryLabel: title,
         }))
     }
     section.appendChild(sectionGrid)
@@ -383,7 +384,7 @@ function promoPriceForItem(item, promo) {
     return Math.max(0, Number(item.price) - promoDiscount(promo, Number(item.price)))
 }
 
-function appendPromoBanner(container, promo, item) {
+function createPromoBanner(promo, item) {
     if (!promo || !item) return
     const promoPrice = promoPriceForItem(item, promo)
     const banner = document.createElement('section')
@@ -396,7 +397,7 @@ function appendPromoBanner(container, promo, item) {
             <b>${fmt(promoPrice)} <del>${fmt(item.price)}</del></b>
         </div>
         <button type="button" data-action="add" data-id="${esc(item.id)}" aria-label="Pilih ${esc(item.name)}">Pilih</button>`
-    container.appendChild(banner)
+    return banner
 }
 
 // ── Render menu grouped by category ───────────────────────
@@ -483,26 +484,19 @@ function renderMenu() {
         appendMenuSection(catalog, {
             id: 'menu-category-promo',
             title: 'Promo',
-            icon: '🏷️',
             items: promoItems,
         })
         setupCategoryScrollSpy()
         return
     }
 
-    const featuredItems = items.filter(item => item.is_featured)
-    appendMenuSection(catalog, {
-        id: 'menu-recommendation',
-        title: 'Rekomendasi Produk',
-        icon: '⭐',
-        items: featuredItems,
-        recommendation: true,
-    })
-
     // Desain terbaru menampilkan hingga tiga banner promo aktif di bagian
     // paling atas katalog. Sumbernya tetap promo produk yang sudah tervalidasi
     // backend, sehingga banner kedaluwarsa tidak ikut tampil.
     if (!search && state.selectedCat !== 'promo') {
+        const promoTrack = document.createElement('div')
+        promoTrack.className = 'promo-carousel'
+        promoTrack.setAttribute('aria-label', 'Promo hari ini')
         let shown = 0
         for (const promo of state.productPromos) {
             if (shown >= 3) break
@@ -511,8 +505,20 @@ function renderMenu() {
                 : null
             const item = itemId ? items.find(entry => entry.id === itemId) : null
             if (!item) continue
-            appendPromoBanner(catalog, promo, item)
+            const banner = createPromoBanner(promo, item)
+            if (banner) promoTrack.appendChild(banner)
             shown += 1
+        }
+        if (shown > 0) {
+            catalog.appendChild(promoTrack)
+            if (shown > 1) {
+                const dots = document.createElement('div')
+                dots.className = 'promo-dots'
+                dots.setAttribute('aria-hidden', 'true')
+                dots.innerHTML = Array.from({ length: shown }, (_, index) =>
+                    `<span${index === 0 ? ' class="active"' : ''}></span>`).join('')
+                catalog.appendChild(dots)
+            }
         }
     }
 
@@ -524,7 +530,6 @@ function renderMenu() {
         appendMenuSection(catalog, {
             id: `menu-category-${category.id}`,
             title: category.name,
-            icon: category.icon,
             items: categoryItems,
         })
     }
@@ -533,18 +538,20 @@ function renderMenu() {
     appendMenuSection(catalog, {
         id: 'menu-category-other',
         title: 'Lainnya',
-        icon: '🍽️',
         items: uncategorized,
     })
     setupCategoryScrollSpy()
 }
 
-function createCard(item, { recommendation = false, categoryIcon = '🍽️' } = {}) {
+function createCard(item, { recommendation = false, categoryLabel = 'Menu' } = {}) {
     const hasExtras = (state.extrasLookup[item.id] || []).length > 0
     const cartEntries = state.cart.filter(c => c.id === item.id)
     const qty = cartEntries.reduce((s, c) => s + c.quantity, 0)
     const promo = promoForItem(item.id)
     const promoPrice = promo ? promoPriceForItem(item, promo) : null
+    const promoPercent = promo && Number(item.price) > 0
+        ? Math.max(0, Math.round((Number(item.price) - promoPrice) / Number(item.price) * 100))
+        : 0
     const stockQuantity = item.stock_quantity ?? item.stock ?? item.remaining_stock
     const parsedStock = stockQuantity == null ? null : Number(stockQuantity)
     const lowStockThreshold = Number(
@@ -577,23 +584,21 @@ function createCard(item, { recommendation = false, categoryIcon = '🍽️' } =
                <button type="button" class="btn-qty" data-action="inc" data-id="${esc(item.id)}" aria-label="Tambah ${actionContext}${esc(item.name)}">+</button>
            </div>`
 
-    const imageUrl = safeImageUrl(item.image_url)
     card.innerHTML = `
         <div class="menu-info">
-            <div class="menu-name">${esc(item.name)}</div>
+            <div class="menu-title-row">
+                <div class="menu-name">${esc(item.name)}</div>
+                ${item.is_featured ? '<span class="featured-badge">Unggulan</span>' : ''}
+            </div>
             ${item.description ? `<div class="menu-desc">${esc(item.description)}</div>` : ''}
-            ${promo ? `<div class="menu-promo-badge">${esc(promo.name)}</div>` : ''}
             ${soldOut ? '<div class="menu-stock-badge menu-stock-sold-out">Habis</div>' : ''}
             ${lowStock ? `<div class="menu-stock-badge">Sisa ${parsedStock}</div>` : ''}
             <div class="menu-price${promo ? ' has-promo' : ''}">
-                ${promo ? `<strong>${fmt(promoPrice)}</strong><del>${fmt(item.price)}</del>` : fmt(item.price)}
+                ${promo ? `<strong>${fmt(promoPrice)}</strong><del>${fmt(item.price)}</del>${promoPercent ? `<span class="promo-percent">-${promoPercent}%</span>` : ''}` : fmt(item.price)}
             </div>
         </div>
         <div class="menu-thumb">
-            ${item.is_featured ? '<span class="featured-badge">★ Unggulan</span>' : ''}
-            ${imageUrl
-                ? `<img src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy">`
-                : `<span class="menu-thumb-fallback" aria-hidden="true">${esc(categoryIcon)}</span>`}
+            <span class="menu-thumb-fallback" aria-hidden="true">${esc(categoryInitials(categoryLabel))}</span>
             ${ctrlHtml}
         </div>`
     installImageFallbacks(card)
@@ -913,7 +918,7 @@ function afterCartChange() {
     renderCartItems()
     updateCartFooter()
     updateFab()
-    if (!el('checkoutOverlay').classList.contains('hidden')) {
+    if (!el('cartOverlay').classList.contains('hidden')) {
         _renderCheckoutSummary()
     }
 }
@@ -1006,7 +1011,7 @@ async function lookupMember() {
         state.memberPhone  = m.phone
         state.memberPoints = m.points || 0
 
-        fb.textContent = `✓ ${state.memberName} • ${state.memberPoints} poin tersedia`
+        fb.textContent = `${state.memberName} · ${state.memberPoints} poin tersedia`
         fb.style.color  = '#10b981'
         btn.textContent = 'Hapus'
         const rb = el('redeemBox')
@@ -1065,7 +1070,7 @@ async function applyRedeem() {
         state.redeemDiscount = d.discount_amount
         clearOrderRequestId()
 
-        fb.textContent = `✓ ${d.points_used} poin → diskon ${fmt(d.discount_amount)}`
+        fb.textContent = `${d.points_used} poin menjadi diskon ${fmt(d.discount_amount)}`
         fb.style.color  = '#10b981'
         btn.textContent = 'Batal'
     } catch (err) {
@@ -1076,7 +1081,7 @@ async function applyRedeem() {
         btn.disabled = false
     }
 
-    if (!el('checkoutOverlay').classList.contains('hidden')) {
+    if (!el('cartOverlay').classList.contains('hidden')) {
         _renderCheckoutSummary()
     }
 }
@@ -1090,7 +1095,7 @@ function removeRedeem() {
     if (fb) { fb.textContent = ''; fb.style.color = '' }
     const btn = el('redeemBtn')
     if (btn) btn.textContent = 'Tukar'
-    if (!el('checkoutOverlay').classList.contains('hidden')) {
+    if (!el('cartOverlay').classList.contains('hidden')) {
         _renderCheckoutSummary()
     }
 }
@@ -1127,7 +1132,7 @@ async function applyPromoCode() {
         state.promoName      = d.promo_name
         clearOrderRequestId()
 
-        fb.textContent = `✓ Hemat ${fmt(d.discount_amount)} — ${d.promo_name || 'Promo'}`
+        fb.textContent = `Hemat ${fmt(d.discount_amount)} · ${d.promo_name || 'Promo'}`
         fb.style.color  = '#10b981'
         btn.textContent = 'Hapus'
     } catch (err) {
@@ -1141,7 +1146,7 @@ async function applyPromoCode() {
     }
 
     // Refresh checkout summary if checkout is already open
-    if (!el('checkoutOverlay').classList.contains('hidden')) {
+    if (!el('cartOverlay').classList.contains('hidden')) {
         _renderCheckoutSummary()
     }
 }
@@ -1157,63 +1162,45 @@ function removePromoCode() {
     if (fb)  { fb.textContent = ''; fb.style.color = '' }
     const btn = el('applyPromoBtn')
     if (btn) btn.textContent = 'Pakai'
-    if (!el('checkoutOverlay').classList.contains('hidden')) {
+    if (!el('cartOverlay').classList.contains('hidden')) {
         _renderCheckoutSummary()
     }
 }
 
 function _renderCheckoutSummary() {
     const discount  = state.discountAmount || 0
-    const { sub, tax, svc, taxPct, svcPct, total } =
+    const { sub, tax, taxPct, total } =
         computeCartTotals({ discount })
 
-    const serviceLabel = state.orderMode === 'pickup'
-        ? 'Bawa Pulang · Ambil di kasir'
-        : `Makan di Tempat · Meja ${state.table?.table_number || '—'}`
-    el('checkoutItems').innerHTML = `<div class="summary-item checkout-service">
-        <span>Jenis layanan</span><strong>${esc(serviceLabel)}</strong>
-    </div>` + state.cart.map(i => {
-        const extrasPrice = (i.selectedExtras || []).reduce((s, e) => s + e.price, 0)
-        const unitPrice   = i.price + extrasPrice
-        const extrasLabel = (i.selectedExtras || []).length > 0
-            ? `<div style="font-size:11px;color:#6b7280">${i.selectedExtras.map(e => esc(e.optionName)).join(', ')}</div>`
-            : ''
-        const noteLabel = itemHasNote(i)
-            ? `<div class="summary-item-note">Catatan: ${esc(normalizeItemNote(i.notes))}</div>`
-            : ''
-        return `<div class="summary-item">
-            <span>${esc(i.name)} × ${i.quantity}${extrasLabel}${noteLabel}</span>
-            <span>${fmt(unitPrice * i.quantity)}</span>
-         </div>`
-    }).join('')
-
-    if (discount > 0) {
-        el('checkoutItems').innerHTML +=
-            `<div class="summary-item" style="color:#10b981">
-                <span>Diskon (${esc(state.promoCode || state.promoName || 'Promo produk')})</span>
-                <span>- ${fmt(discount)}</span>
-             </div>`
+    const breakdown = el('checkoutPriceBreakdown')
+    if (breakdown) {
+        breakdown.innerHTML = `
+            <div class="price-row"><span>Subtotal</span><span>${fmt(sub)}</span></div>
+            ${discount > 0 ? `<div class="price-row price-discount"><span>Diskon (${esc(state.promoCode || state.promoName || 'Promo produk')})</span><span>− ${fmt(discount)}</span></div>` : ''}
+            ${tax > 0 ? `<div class="price-row"><span>Pajak ${taxPct}%</span><span>${fmt(tax)}</span></div>` : ''}`
     }
 
     el('checkoutTotal').textContent = fmt(total)
+    el('submitTotal').textContent = fmt(total)
 }
 
 // ── Cart modal ─────────────────────────────────────────────
 function openCart() {
     renderCartItems()
     updateCartFooter()
-    el('cartNotes').value = el('orderNotes').value
+    el('customerName').value = state.customerName
     el('cartOverlay').classList.remove('hidden')
+    _renderCheckoutSummary()
 }
 
 function renderCartItems() {
     const body = el('cartItems')
     if (state.cart.length === 0) {
         body.innerHTML = '<p class="empty-msg">Keranjang kosong</p>'
-        el('checkoutBtn').disabled = true
+        el('submitBtn').disabled = true
         return
     }
-    el('checkoutBtn').disabled = false
+    el('submitBtn').disabled = false
     body.innerHTML = state.cart.map(item => {
         const extrasTotal = (item.selectedExtras || []).reduce((s, e) => s + e.price, 0)
         const unitPrice   = item.price + extrasTotal
@@ -1233,19 +1220,29 @@ function renderCartItems() {
         const editActions = noteButton || extrasButton
             ? `<div class="cart-item-actions">${extrasButton}${noteButton}</div>`
             : ''
-        const imageUrl = safeImageUrl(item.image_url)
+        const category = state.categories.find(entry => entry.id === item.category_id)
+        const categoryLabel = category?.name || 'Menu'
+        const promo = promoForItem(item.id)
+        const promoPrice = promo ? promoPriceForItem(item, promo) : null
+        const promoPercent = promo && Number(item.price) > 0
+            ? Math.max(0, Math.round((Number(item.price) - promoPrice) / Number(item.price) * 100))
+            : 0
+        const priceHtml = promo
+            ? `<span class="cart-promo-price">${fmt(promoPrice + extrasTotal)}</span><del>${fmt(unitPrice)}</del>`
+            : fmt(unitPrice)
+        const promoBadge = promo
+            ? `<span class="cart-promo-badge">${esc(promo.name)}${promoPercent ? ` -${promoPercent}%` : ''}</span>`
+            : ''
         return `
         <div class="cart-item">
             <div class="cart-thumb">
-                ${imageUrl
-                    ? `<img src="${esc(imageUrl)}" alt="${esc(item.name)}" data-image-fallback="${esc(item.name.substring(0,2).toUpperCase())}">`
-                    : esc(item.name.substring(0,2).toUpperCase())}
+                ${esc(categoryInitials(categoryLabel))}
             </div>
             <div class="cart-info">
                 <div class="cart-name">${esc(item.name)}</div>
                 ${extrasHtml}
                 ${noteHtml}
-                <div class="cart-price">${fmt(unitPrice)}</div>
+                <div class="cart-price">${priceHtml}</div>
                 ${editActions}
             </div>
             <div class="cart-ctrl">
@@ -1253,46 +1250,14 @@ function renderCartItems() {
                 <span class="qty-num">${item.quantity}</span>
                 <button type="button" class="btn-qty" data-action="inc" data-cart-id="${esc(item.cartId)}" aria-label="Tambah ${esc(item.name)}">+</button>
             </div>
+            ${promoBadge ? `<div class="cart-item-promo">${promoBadge}</div>` : ''}
         </div>`
     }).join('')
     installImageFallbacks(body)
 }
 
 function updateCartFooter() {
-    const { sub, tax, svc, svcPct, taxName, taxInclusive, total } = computeCartTotals()
-
-    el('cartSubtotal').textContent = fmt(sub)
-
-    const taxRow = el('taxRow')
-    if (tax > 0) {
-        taxRow.style.display = ''
-        // Saat harga sudah memuat pajak, pajaknya BUKAN tambahan — jangan
-        // tampilkan seolah menambah total, cukup sebutkan sudah termasuk.
-        el('taxLabel').textContent = taxInclusive ? `Termasuk ${taxName}` : taxName
-        el('cartTax').textContent  = fmt(tax)
-    } else { taxRow.style.display = 'none' }
-
-    const svcRow = el('serviceRow')
-    if (svc > 0) {
-        svcRow.style.display = ''
-        el('serviceLabel').textContent = `Service ${svcPct}%`
-        el('cartService').textContent  = fmt(svc)
-    } else { svcRow.style.display = 'none' }
-
-    el('cartTotal').textContent = fmt(total)
-}
-
-// ── Checkout ───────────────────────────────────────────────
-function openCheckout() {
-    if (!state.orderMode) {
-        showToast('Pilih jenis layanan terlebih dahulu.')
-        showWelcome()
-        return
-    }
-    el('customerName').value = state.customerName
-    el('cartOverlay').classList.add('hidden')
     _renderCheckoutSummary()
-    el('checkoutOverlay').classList.remove('hidden')
 }
 
 async function submitOrder() {
@@ -1310,7 +1275,7 @@ async function submitOrder() {
     const customerName = requireCustomerName('customerName')
     if (!customerName) return
     btn.disabled = true
-    btn.textContent = 'Mengirim...'
+    btn.firstElementChild.textContent = 'Mengirim...'
 
     try {
         const notes        = itemNotesAllowed()
@@ -1358,16 +1323,13 @@ async function submitOrder() {
         let result = await sb.rpc('submit_qr_order', orderArgs)
         // Tetap kompatibel selama deployment database dan frontend bergulir.
         if (isMissingCanonicalOrderRpc(result.error)) {
-            result = await sb.rpc('create_self_order', orderArgs)
+            const { p_product_promo_id: _, ...memberPhoneArgs } = orderArgs
+            result = await sb.rpc('create_self_order', memberPhoneArgs)
         }
 
         // Kompatibilitas untuk checkout TANPA member saat migration baru belum
         // diterapkan. Nomor member tidak boleh dibuang diam-diam; bila diisi,
         // pelanggan diminta mencoba lagi setelah backend siap.
-        if (isMissingIdempotencyRpc(result.error)) {
-            const { p_product_promo_id: _, ...memberPhoneArgs } = orderArgs
-            result = await sb.rpc('create_self_order', memberPhoneArgs)
-        }
         if (isMissingIdempotencyRpc(result.error)) {
             const { p_member_phone: _, p_product_promo_id: __, ...baseArgs } = orderArgs
             const idempotentLegacyArgs = {
@@ -1407,7 +1369,7 @@ async function submitOrder() {
         // redeem tetap hanya tersedia melalui kasir terautentikasi.
 
         // Pembayaran / status mengikuti desain pelanggan pada PDF.
-        el('checkoutOverlay').classList.add('hidden')
+        el('cartOverlay').classList.add('hidden')
         state.activeOrder = {
             id: orderId,
             access_token: created.access_token,
@@ -1437,10 +1399,10 @@ async function submitOrder() {
         renderMenu()
 
     } catch (err) {
-        showToast('❌ ' + humanizeError(err, 'Gagal mengirim pesanan. Coba lagi sebentar.'))
+        showToast(humanizeError(err, 'Gagal mengirim pesanan. Coba lagi sebentar.'))
     } finally {
         btn.disabled = false
-        btn.textContent = 'Kirim Pesanan'
+        btn.firstElementChild.textContent = 'Kirim pesanan'
     }
 }
 
@@ -1607,9 +1569,9 @@ function humanizeError(err, fallback) {
     const code = err && err.code
     const text = `${(err && err.message) || ''} ${(err && err.details) || ''} ${(err && err.hint) || ''}`.toLowerCase()
     if (text.includes('row-level security') || text.includes('permission') || text.includes('not authorized') || code === '42501')
-        return 'Pesanan belum bisa diproses. Silakan panggil kasir.'
+        return 'Pesanan belum bisa diproses. Silakan panggil petugas.'
     if (code === '23505' || text.includes('duplicate'))
-        return 'Pesanan sepertinya sudah terkirim. Konfirmasi ke kasir.'
+        return 'Pesanan sepertinya sudah terkirim. Konfirmasi ke petugas.'
     if (code === '23503' || text.includes('foreign key'))
         return 'Menu atau meja tidak valid. Coba scan ulang QR code.'
     if (code === '23502')
@@ -1617,9 +1579,9 @@ function humanizeError(err, fallback) {
     if (code === '22023')
         return err.message || 'Data pesanan tidak valid. Periksa kembali pesanan Anda.'
     if (code === '55000')
-        return err.message || 'Pesanan online sedang ditutup. Silakan panggil kasir.'
+        return err.message || 'Pesanan online sedang ditutup. Silakan panggil petugas.'
     if (code === 'PGRST202' || code === '42883' || text.includes('schema cache'))
-        return 'Layanan pesanan belum siap. Silakan panggil kasir.'
+        return 'Layanan pesanan belum siap. Silakan panggil petugas.'
     if (text.includes('jwt') || text.includes('expired') || text.includes('session'))
         return 'Sesi berakhir. Muat ulang halaman lalu coba lagi.'
     if (text.includes('network') || text.includes('failed to fetch') || text.includes('fetch') || text.includes('timeout') || text.includes('load failed'))
@@ -1694,7 +1656,7 @@ function buildServiceNotes(userNotes) {
         : `Jenis layanan: Makan di Tempat (Meja ${state.table?.table_number || '—'})`
     const payment = state.paymentMethod === 'qris'
         ? 'Cara bayar: QRIS (menunggu verifikasi petugas)'
-        : 'Cara bayar: Bayar di kasir'
+        : 'Cara bayar: Bayar ke petugas'
     return userNotes ? `${service}\n${payment}\n${userNotes}` : `${service}\n${payment}`
 }
 
@@ -1712,68 +1674,9 @@ function selectPaymentMethod(value) {
 function renderWelcome() {
     if (!state.outlet || !state.table) return
     const outletName = state.outlet.name || 'mejaku'
-    const tableLabel = state.table.area
-        ? `${state.table.area} · Meja ${state.table.table_number}`
-        : `Meja ${state.table.table_number}`
     el('welcomeTitle').textContent = outletName
-    el('welcomeOutletName').textContent = outletName
-    el('welcomeTableLabel').textContent = tableLabel
-    el('dineInTableLabel').textContent = `Pesan dari Meja ${state.table.table_number}`
-
-    const logoUrl = safeImageUrl(state.outlet.logo_url) || 'mejaku-icon.svg'
-    el('welcomeLogo').src = logoUrl
-    el('welcomeLogo').alt = `Logo ${outletName}`
-    el('welcomeOutletImage').src = logoUrl
-    el('welcomeOutletImage').alt = `Logo ${outletName}`
-
-    const settings = state.outlet.settings || {}
-    const firstMenuImage = state.menu.map(item => safeImageUrl(item.image_url)).find(Boolean)
-    const heroUrl = safeImageUrl(settings.customer_menu_cover_url)
-        || firstMenuImage
-    const hero = el('welcomeHeroImage')
-    const heroFrame = hero.closest('.welcome-hero')
-    const heroBackdrop = el('welcomeHeroBackdrop')
-    const fallbackHeroUrl = firstMenuImage && firstMenuImage !== heroUrl
-        ? firstMenuImage
-        : null
-    hero.onload = () => {
-        if (hero.naturalWidth > 0 && hero.naturalHeight > 0) {
-            heroFrame.style.setProperty(
-                '--welcome-hero-aspect',
-                `${hero.naturalWidth} / ${hero.naturalHeight}`,
-            )
-            heroFrame.classList.add('has-fitted-image')
-        }
-        hero.classList.remove('hidden')
-        heroBackdrop.src = hero.currentSrc || hero.src
-        heroBackdrop.classList.remove('hidden')
-    }
-    hero.onerror = () => {
-        if (fallbackHeroUrl && hero.getAttribute('src') !== fallbackHeroUrl) {
-            hero.src = fallbackHeroUrl
-            return
-        }
-        hero.removeAttribute('src')
-        hero.alt = ''
-        hero.classList.add('hidden')
-        heroBackdrop.removeAttribute('src')
-        heroBackdrop.classList.add('hidden')
-        heroFrame.classList.remove('has-fitted-image')
-        heroFrame.style.removeProperty('--welcome-hero-aspect')
-    }
-    if (heroUrl) {
-        hero.src = heroUrl
-        hero.alt = `Suasana ${outletName}`
-        hero.classList.remove('hidden')
-    } else {
-        hero.removeAttribute('src')
-        hero.alt = ''
-        hero.classList.add('hidden')
-        heroBackdrop.removeAttribute('src')
-        heroBackdrop.classList.add('hidden')
-        heroFrame.classList.remove('has-fitted-image')
-        heroFrame.style.removeProperty('--welcome-hero-aspect')
-    }
+    el('welcomeTableLabel').textContent = `Meja ${state.table.table_number}`
+    el('dineInTableLabel').textContent = `Pesanan diantar ke Meja ${state.table.table_number}`
 }
 
 function updateServiceUi() {
@@ -1782,7 +1685,9 @@ function updateServiceUi() {
     badge.textContent = state.orderMode === 'pickup'
         ? 'Bawa Pulang'
         : `Meja ${state.table.table_number}`
-    el('cartTableBadge').textContent = badge.textContent
+    el('cartTableBadge').textContent = state.orderMode === 'pickup'
+        ? 'Bawa pulang'
+        : `Makan di tempat · Meja ${state.table.table_number}`
     for (const [mode, buttonId] of [['dine_in', 'dineInBtn'], ['pickup', 'pickupBtn']]) {
         const button = el(buttonId)
         const selected = state.orderMode === mode
@@ -1814,7 +1719,7 @@ function revealApp() {
     el('app').classList.remove('hidden')
 }
 function closeCustomerOverlays() {
-    for (const id of ['cartOverlay', 'checkoutOverlay', 'historyOverlay', 'extrasOverlay', 'itemNoteOverlay']) {
+    for (const id of ['cartOverlay', 'historyOverlay', 'extrasOverlay', 'itemNoteOverlay']) {
         el(id).classList.add('hidden')
     }
 }
@@ -2089,7 +1994,7 @@ function paymentLabel(order) {
     if (order.payment_status === 'WAITING_VERIFICATION') return 'Menunggu verifikasi'
     if (order.payment_status === 'VERIFICATION_FAILED') return 'Pembayaran ditolak'
     if (order.payment_status === 'EXPIRED') return 'Pembayaran kedaluwarsa'
-    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu bayar di kasir'
+    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu bayar ke petugas'
 }
 
 function completedStatusStep(order) {
@@ -2110,20 +2015,21 @@ function statusHeadline(order) {
     if (order.status === 'preparing') return 'Pesanan sedang disiapkan'
     if (order.is_paid || order.payment_status === 'PAID' || order.status === 'confirmed') return 'Pembayaran sudah diverifikasi'
     if (order.payment_status === 'WAITING_VERIFICATION') return 'Menunggu verifikasi petugas'
-    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu pembayaran di kasir'
+    return order.payment_method === 'qris' ? 'Menunggu pembayaran QRIS' : 'Menunggu pembayaran ke petugas'
 }
 
 function renderOrderStatus(order) {
     el('successTitle').textContent = 'Status Pesanan'
     el('qrisPaymentView').classList.add('hidden')
     el('orderStatusView').classList.remove('hidden')
+    el('orderStatusView').dataset.paymentStatus = order.payment_status || ''
     el('statusOrderMeta').textContent = orderMeta(order)
     el('statusPaymentPill').textContent = paymentLabel(order)
     el('statusHeadline').textContent = statusHeadline(order)
     const complete = completedStatusStep(order)
     el('statusTimeline').innerHTML = STATUS_STEPS.map((step, index) => `
         <div class="status-step ${index < complete ? 'complete' : ''} ${index === complete ? 'current' : ''}">
-            <span class="status-step-dot">${index < complete ? '✓' : ''}</span>
+            <span class="status-step-dot">${index < complete ? 'Selesai' : index + 1}</span>
             <div><strong>${esc(step.label)}</strong><small>${esc(step.detail)}</small></div>
         </div>`).join('')
     const items = Array.isArray(order.items) ? order.items : []
@@ -2168,7 +2074,7 @@ async function submitPaymentClaim() {
     if (error) {
         button.disabled = false
         button.textContent = 'Saya Sudah Bayar'
-        showToast('❌ ' + humanizeError(error, 'Klaim pembayaran gagal dikirim.'))
+        showToast(humanizeError(error, 'Klaim pembayaran gagal dikirim.'))
         return
     }
     state.activeOrder = { ...order, payment_status: data?.status || 'WAITING_VERIFICATION' }
@@ -2216,18 +2122,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el('closeCart').addEventListener('click', () => el('cartOverlay').classList.add('hidden'))
     el('cartOverlay').addEventListener('click', e => { if (e.target === el('cartOverlay')) el('cartOverlay').classList.add('hidden') })
 
-    // Cart → Checkout
-    el('checkoutBtn').addEventListener('click', openCheckout)
-    el('closeCheckout').addEventListener('click', () => {
-        el('checkoutOverlay').classList.add('hidden')
-        el('cartOverlay').classList.remove('hidden')
-    })
-    el('checkoutOverlay').addEventListener('click', e => {
-        if (e.target === el('checkoutOverlay')) {
-            el('checkoutOverlay').classList.add('hidden')
-            el('cartOverlay').classList.remove('hidden')
-        }
-    })
+    el('addMoreMenuBtn').addEventListener('click', () => el('cartOverlay').classList.add('hidden'))
 
     // Extras modal close on backdrop click
     el('extrasCloseBtn').addEventListener('click', closeExtrasModal)
@@ -2267,10 +2162,6 @@ document.addEventListener('DOMContentLoaded', () => {
         setCustomerName(event.currentTarget.value)
     })
     el('orderNotes').addEventListener('input', clearOrderRequestId)
-    el('cartNotes').addEventListener('input', event => {
-        el('orderNotes').value = event.currentTarget.value
-        clearOrderRequestId()
-    })
     el('cartPaymentGroup').addEventListener('change', event => {
         if (event.target instanceof HTMLInputElement) {
             selectPaymentMethod(event.target.value)
@@ -2295,9 +2186,9 @@ document.addEventListener('DOMContentLoaded', () => {
             p_access_token: state.activeOrder.access_token,
         })
         button.disabled = false
-        button.textContent = 'Ganti ke bayar di kasir'
+        button.textContent = 'Ganti ke bayar ke petugas'
         if (error) {
-            showToast('❌ ' + humanizeError(error, 'Metode pembayaran belum dapat diganti.'))
+            showToast(humanizeError(error, 'Metode pembayaran belum dapat diganti.'))
             return
         }
         state.activeOrder.payment_method = 'pay_at_cashier'

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ChevronDown, LogOut, User, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -56,13 +55,13 @@ export function Header() {
     <header className="flex h-16 items-center justify-between border-b bg-white px-5 lg:px-8 shrink-0">
       {/* Left: outlet name */}
       <div className="flex items-center gap-2">
-        <Store className="h-4 w-4 text-muted-foreground" />
+        <span className="text-xs font-bold text-muted-foreground">OUTLET</span>
         {setSelectedOutletId ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="gap-1 font-medium">
                 {activeOutlet?.name ?? 'Pilih Outlet'}
-                <ChevronDown className="h-3.5 w-3.5" />
+                <span className="text-xs text-muted-foreground">Pilih</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
@@ -97,7 +96,7 @@ export function Header() {
                 {roleLabel[profile.role]}
               </Badge>
             )}
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Akun</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
@@ -107,7 +106,6 @@ export function Header() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => navigate(accountDestination.href)}>
-            <User className="mr-2 h-4 w-4" />
             {accountDestination.label}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -116,7 +114,6 @@ export function Header() {
             disabled={signingOut}
             className="text-destructive focus:text-destructive"
           >
-            <LogOut className="mr-2 h-4 w-4" />
             {signingOut ? 'Keluar...' : 'Keluar'}
           </DropdownMenuItem>
         </DropdownMenuContent>

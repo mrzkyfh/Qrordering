@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router'
-import { Menu, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
@@ -51,7 +50,7 @@ export default function AppLayout() {
             aria-label={sidebarOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
             aria-expanded={sidebarOpen}
           >
-            {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {sidebarOpen ? 'Tutup' : 'Menu'}
           </Button>
           <div className="flex-1">
             <Header />

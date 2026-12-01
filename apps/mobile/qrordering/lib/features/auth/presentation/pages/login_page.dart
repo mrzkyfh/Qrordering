@@ -39,10 +39,12 @@ class _LoginPageState extends State<LoginPage> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    context.read<AuthBloc>().add(AuthDeviceLoginRequested(
-          email: _emailCtrl.text.trim(),
-          password: _passCtrl.text,
-        ));
+    context.read<AuthBloc>().add(
+      AuthDeviceLoginRequested(
+        email: _emailCtrl.text.trim(),
+        password: _passCtrl.text,
+      ),
+    );
   }
 
   @override
@@ -52,8 +54,11 @@ class _LoginPageState extends State<LoginPage> {
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
           if (state is AuthError) {
-            AppToast.error(context, humanizeError(state.message),
-                title: 'Login perangkat gagal');
+            AppToast.error(
+              context,
+              humanizeError(state.message),
+              title: 'Login perangkat gagal',
+            );
           }
         },
         builder: (context, state) {
@@ -82,21 +87,30 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(22),
-                          child: Image.asset('assets/images/logo.png',
-                              fit: BoxFit.cover),
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const Text('mejaku',
-                          style: TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.5,
-                              color: AppColors.textPrimary)),
+                      const Text(
+                        'mejaku',
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: -0.5,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
                       const SizedBox(height: 6),
-                      const Text('Aktifkan perangkat untuk cabang ini',
-                          style: TextStyle(
-                              color: AppColors.textSecondary, fontSize: 14)),
+                      const Text(
+                        'Aktifkan perangkat untuk cabang ini',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14,
+                        ),
+                      ),
                       const SizedBox(height: 32),
                       Container(
                         padding: const EdgeInsets.all(24),
@@ -116,17 +130,22 @@ class _LoginPageState extends State<LoginPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Login Akun Perangkat',
-                                  style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: -0.3)),
+                              const Text(
+                                'Login Akun Perangkat',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
                               const SizedBox(height: 4),
                               const Text(
-                                  'Pakai email & password akun cabang dari owner. ',
-                                  style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 13)),
+                                'Pakai email & password akun cabang dari owner. ',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 13,
+                                ),
+                              ),
                               const SizedBox(height: 22),
                               const _Label('Email'),
                               const SizedBox(height: 7),
@@ -136,8 +155,6 @@ class _LoginPageState extends State<LoginPage> {
                                 style: const TextStyle(fontSize: 14),
                                 decoration: _inputDec(
                                   hint: 'cabang@restoran.com',
-                                  prefix: const Icon(Icons.mail_outline_rounded,
-                                      size: 18, color: AppColors.textSecondary),
                                 ),
                                 validator: (v) => v != null && v.contains('@')
                                     ? null
@@ -152,17 +169,10 @@ class _LoginPageState extends State<LoginPage> {
                                 style: const TextStyle(fontSize: 14),
                                 decoration: _inputDec(
                                   hint: 'Password akun cabang',
-                                  prefix: const Icon(Icons.lock_outline_rounded,
-                                      size: 18, color: AppColors.textSecondary),
-                                  suffix: IconButton(
-                                    icon: Icon(
-                                        _obscure
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
-                                        size: 18,
-                                        color: AppColors.textSecondary),
+                                  suffix: TextButton(
                                     onPressed: () =>
                                         setState(() => _obscure = !_obscure),
+                                    child: Text(_obscure ? 'Lihat' : 'Tutup'),
                                   ),
                                 ),
                                 validator: (v) => v != null && v.length >= 6
@@ -178,8 +188,8 @@ class _LoginPageState extends State<LoginPage> {
                                   style: FilledButton.styleFrom(
                                     backgroundColor: AppColors.primary,
                                     shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(14)),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                     elevation: 0,
                                   ),
                                   child: loading
@@ -187,13 +197,18 @@ class _LoginPageState extends State<LoginPage> {
                                           height: 20,
                                           width: 20,
                                           child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white))
-                                      : const Text('Aktifkan Perangkat',
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Aktifkan Perangkat',
                                           style: TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 15,
-                                              letterSpacing: 0.2)),
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ],
@@ -201,9 +216,13 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      Text('mejaku${_version.isEmpty ? '' : ' · $_version'}',
-                          style: TextStyle(
-                              color: AppColors.textDisabled, fontSize: 12)),
+                      Text(
+                        'mejaku${_version.isEmpty ? '' : ' · $_version'}',
+                        style: TextStyle(
+                          color: AppColors.textDisabled,
+                          fontSize: 12,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -255,10 +274,13 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text,
-        style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary));
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+      ),
+    );
   }
 }

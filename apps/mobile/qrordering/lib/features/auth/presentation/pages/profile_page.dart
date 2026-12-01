@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../bloc/auth_bloc.dart';
@@ -60,6 +61,17 @@ class ProfilePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          Card(
+            elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('Pengaturan'),
+              subtitle: const Text('Printer, koneksi, dan cetak otomatis'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/settings'),
+            ),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () =>
                 context.read<AuthBloc>().add(AuthLogoutRequested()),

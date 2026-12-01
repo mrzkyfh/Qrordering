@@ -1,36 +1,30 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Plus, Pencil, Trash2, Search, ImageOff, Upload, X, FlaskConical, Tags } from 'lucide-react'
+import { Plus, Upload, X, FlaskConical } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { removeImageAsset, uploadImageAsset } from '@/lib/imageStorage'
 import { useOutlet } from '@/hooks/useOutlet'
-import { useMenuCategories, useMenuItems, useDeleteMenuItem, useItemExtras, useSyncItemExtras } from '@/hooks/queries/useMenuItems'
+import { useMenuCategories, useAdminMenuItems, useItemExtras, useMenuOptionSummary, useMenuPromoLabels, useMenuStockState, useSetMenuActive, useSyncItemExtras } from '@/hooks/queries/useMenuItems'
 import { useIngredients } from '@/hooks/queries/useIngredients'
-import { useDepartments } from '@/hooks/queries/useDepartments'
 import { useMenuRecipes, useUpsertRecipe, useDeleteRecipe } from '@/hooks/queries/useMenuRecipes'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { NoOutlet } from '@/components/ui/NoOutlet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Separator } from '@/components/ui/separator'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CurrencyDisplay } from '@/components/ui/CurrencyDisplay'
 import { useToast } from '@/hooks/use-toast'
 import { humanizeError } from '@/lib/errorMessage'
 import type { MenuItem, MenuCategory, MenuExtra } from '@/types/database'
-import { CategoryForm } from './CategoryManager'
 
 const menuSchema = z.object({
   name: z.string().min(2, 'Nama minimal 2 karakter'),
@@ -398,40 +392,39 @@ export function MenuItemForm({
           )} />
         </div>
 
-        {/* Extras section */}
-        {extras.length > 0 && (
-          <>
-            <Separator />
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Ekstra yang Tersedia</p>
-              <p className="text-xs text-muted-foreground">Pilih item tambahan yang dapat dipesan bersama menu ini</p>
-              <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                {extras.filter((e) => e.is_active).map((ex) => (
-                  <label
-                    key={ex.id}
-                    className="flex items-center gap-2 rounded-lg border px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors"
-                  >
-                    <Checkbox
-                      checked={selectedExtras.includes(ex.id)}
-                      onCheckedChange={() => toggleExtra(ex.id)}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm truncate">{ex.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {ex.menu_extra_options?.length
-                          ? `${ex.menu_extra_options.length} opsi`
-                          : 'Belum ada opsi'}
-                      </p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-              {selectedExtras.length > 0 && (
-                <p className="text-xs text-primary">{selectedExtras.length} ekstra dipilih</p>
-              )}
+        <Separator />
+        <section className="space-y-3 rounded-2xl border bg-white p-4" aria-labelledby="product-options-title">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 id="product-options-title" className="text-base font-bold">Opsi dan topping</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Aktifkan grup opsi yang dapat dipilih bersama produk ini.</p>
             </div>
-          </>
-        )}
+            <Button asChild type="button" variant="link" className="h-auto shrink-0 p-0 text-[#0F766E]">
+              <Link to="/admin/extras">Kelola grup</Link>
+            </Button>
+          </div>
+          {extras.filter((extra) => extra.is_active).length === 0 ? (
+            <p className="rounded-xl bg-slate-50 px-3 py-4 text-sm text-muted-foreground">Belum ada grup opsi.</p>
+          ) : (
+            <div className="divide-y rounded-xl border px-3">
+              {extras.filter((extra) => extra.is_active).map((extra) => (
+                <div key={extra.id} className="flex min-h-14 items-center justify-between gap-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{extra.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {extra.menu_extra_options?.length ? `${extra.menu_extra_options.length} pilihan` : 'Belum ada pilihan'}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={selectedExtras.includes(extra.id)}
+                    onCheckedChange={() => toggleExtra(extra.id)}
+                    aria-label={`${selectedExtras.includes(extra.id) ? 'Nonaktifkan' : 'Aktifkan'} grup ${extra.name}`}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Recipe section — only shown when editing an existing menu item */}
         {item && (
@@ -590,149 +583,94 @@ function RecipeSection({ menuItemId, outletId }: { menuItemId: string; outletId:
   )
 }
 
+type MenuFilter = 'all' | 'active' | 'low' | 'out' | 'inactive'
+
 export default function MenuManager() {
   const { activeOutletId } = useOutlet()
   const navigate = useNavigate()
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>()
-  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
+  const [filter, setFilter] = useState<MenuFilter>('all')
   const [search, setSearch] = useState('')
   const { data: categories = [] } = useMenuCategories(activeOutletId ?? '')
-  const { data: departments = [] } = useDepartments(activeOutletId ?? '')
-  const { data: items = [], isLoading } = useMenuItems(activeOutletId ?? '', selectedCategory)
-  const deleteMenu = useDeleteMenuItem()
+  const { data: items = [], isLoading } = useAdminMenuItems(activeOutletId ?? '')
+  const { data: optionGroups = {} } = useMenuOptionSummary(activeOutletId ?? '')
+  const { data: stockState = {} } = useMenuStockState(activeOutletId ?? '')
+  const { data: promoLabels = {} } = useMenuPromoLabels(activeOutletId ?? '')
+  const setMenuActive = useSetMenuActive()
   const { toast } = useToast()
 
-  const filtered = items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
+  if (!activeOutletId) return <NoOutlet />
 
-  if (!activeOutletId) {
-    return <NoOutlet />
+  const getStatus = (item: MenuItem): MenuFilter => {
+    if (!item.is_active) return 'inactive'
+    if (!item.is_available || stockState[item.id] === 'out') return 'out'
+    if (stockState[item.id] === 'low') return 'low'
+    return 'active'
   }
+  const counts = items.reduce<Record<MenuFilter, number>>((all, item) => {
+    all.all += 1
+    all[getStatus(item)] += 1
+    return all
+  }, { all: 0, active: 0, low: 0, out: 0, inactive: 0 })
+  const filtered = items.filter((item) => {
+    const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase())
+    const matchesCategory = !selectedCategory || item.category_id === selectedCategory
+    return matchesSearch && matchesCategory && (filter === 'all' || getStatus(item) === filter)
+  })
+  const attention = counts.low + counts.out
+  const statusLabel: Record<MenuFilter, string> = { all: 'Semua', active: 'Aktif', low: 'Stok rendah', out: 'Habis', inactive: 'Nonaktif' }
 
   return (
-    <div className="space-y-4">
-      <PageHeader title="Kelola Menu">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setCategoryDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Tambah Kategori
-          </Button>
-          <Button variant="outline" onClick={() => navigate('/admin/categories')}>
-            <Tags className="mr-2 h-4 w-4" /> Kelola Kategori
-          </Button>
-          <Button onClick={() => navigate('/admin/menu/new')}>
-            <Plus className="mr-2 h-4 w-4" /> Tambah Menu
-          </Button>
-        </div>
+    <div className="space-y-5">
+      <PageHeader title="Menu dan stok" breadcrumb="Produk / Menu dan stok">
+        <Button onClick={() => navigate('/admin/menu/new')}>Tambah produk</Button>
       </PageHeader>
 
-      <div className="flex gap-2 flex-wrap">
-        <Button variant={!selectedCategory ? 'default' : 'outline'} size="sm" onClick={() => setSelectedCategory(undefined)}>Semua</Button>
-        {categories.map((c) => (
-          <Button key={c.id} variant={selectedCategory === c.id ? 'default' : 'outline'} size="sm" onClick={() => setSelectedCategory(c.id)}>
-            {c.icon && <span className="mr-1">{c.icon}</span>}
-            {c.name}
-          </Button>
-        ))}
-      </div>
-
-      <div className="relative max-w-xs">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input placeholder="Cari menu..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
-
-      {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}><CardContent className="p-4"><div className="h-32 bg-muted rounded animate-pulse" /></CardContent></Card>
-          ))}
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => (
-            <Card key={item.id} className="overflow-hidden">
-              <div className="h-32 bg-muted flex items-center justify-center">
-                {item.image_url ? (
-                  <img src={item.image_url} alt={item.name} className="h-full w-full object-cover" />
-                ) : (
-                  <ImageOff className="h-8 w-8 text-muted-foreground/40" />
-                )}
-              </div>
-              <CardContent className="p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium truncate">{item.name}</p>
-                    <p className="text-sm text-muted-foreground">{item.menu_categories?.name ?? '—'}</p>
-                    <p className="text-sm font-semibold mt-1"><CurrencyDisplay value={item.price} /></p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <Badge variant={item.is_available ? 'default' : 'secondary'} className="text-xs">
-                      {item.is_available ? 'Tersedia' : 'Habis'}
-                    </Badge>
-                    {item.is_featured && <Badge variant="outline" className="text-xs">Unggulan</Badge>}
-                    {item.allow_price_override && <Badge variant="outline" className="text-xs">Harga fleksibel</Badge>}
-                    {!item.show_in_qr_menu && <Badge variant="secondary" className="text-xs">Tidak tampil di QR</Badge>}
-                  </div>
-                </div>
-                <div className="flex gap-1 mt-3">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => navigate(`/admin/menu/${item.id}/edit`)}>
-                    <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
-                  </Button>
-                  <ConfirmDialog
-                    title={`Hapus "${item.name}"?`}
-                    description="Menu akan dihapus permanen kalau belum pernah dipesan, atau di-arsipkan kalau ada history transaksi."
-                    confirmLabel="Hapus"
-                    destructive
-                    onConfirm={() => deleteMenu.mutateAsync(item.id, {
-                      onSuccess: async (res) => {
-                        // Bersihkan file gambar dari storage saat delete sukses (permanen maupun arsip).
-                        if ((res.status === 'deleted' || res.status === 'archived') && item.image_url) {
-                          try {
-                            await removeImageAsset(item.image_url)
-                          } catch (rmErr) {
-                            console.warn('Gagal hapus gambar dari storage:', rmErr)
-                            toast({
-                              title: 'Menu dihapus, tapi gambar gagal dibersihkan',
-                              description: humanizeError(rmErr),
-                              variant: 'destructive',
-                            })
-                          }
-                        }
-                        toast({
-                          title: res.status === 'archived' ? 'Menu di-arsipkan' : 'Menu dihapus permanen',
-                          description: res.reason,
-                        })
-                      },
-                      onError: (e) => toast({ title: 'Gagal hapus', description: humanizeError(e), variant: 'destructive' }),
-                    })}
-                    trigger={
-                      <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" aria-label={`Hapus menu ${item.name}`}>
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    }
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {filtered.length === 0 && (
-            <div className="col-span-full py-16 text-center text-muted-foreground">Tidak ada menu ditemukan.</div>
-          )}
+      {attention > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-[#FEF3C7] px-4 py-3 text-sm text-[#78350F]">
+          <span className="font-semibold">{counts.low} produk stok rendah, {counts.out} produk habis.</span>
+          <button type="button" className="font-bold underline underline-offset-2" onClick={() => setFilter(counts.out ? 'out' : 'low')}>Lihat</button>
         </div>
       )}
 
-      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Tambah Kategori</DialogTitle>
-          </DialogHeader>
-          <CategoryForm
-            outletId={activeOutletId}
-            departments={departments}
-            defaultSortOrder={categories.length + 1}
-            onClose={() => setCategoryDialogOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
+      <div className="space-y-3">
+        <Input aria-label="Cari produk" placeholder="Cari produk" className="max-w-md" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <div className="flex flex-wrap gap-2" aria-label="Filter status produk">
+          {(Object.keys(statusLabel) as MenuFilter[]).map((value) => (
+            <button key={value} type="button" onClick={() => setFilter(value)} className={filter === value ? 'rounded-full bg-[#0F766E] px-4 py-2 text-sm font-bold text-white' : 'rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600'}>
+              {statusLabel[value]} <span className="ml-1 opacity-80">{counts[value]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2" aria-label="Filter kategori produk">
+          <button type="button" onClick={() => setSelectedCategory(undefined)} className={!selectedCategory ? 'rounded-lg bg-[#CCFBF1] px-3 py-2 text-sm font-bold text-[#115E59]' : 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-600'}>Semua kategori</button>
+          {categories.map((category) => <button key={category.id} type="button" onClick={() => setSelectedCategory(category.id)} className={selectedCategory === category.id ? 'rounded-lg bg-[#CCFBF1] px-3 py-2 text-sm font-bold text-[#115E59]' : 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-600'}>{category.name}</button>)}
+        </div>
+      </div>
 
+      <div className="overflow-x-auto rounded-2xl border bg-white">
+        <table className="min-w-[1000px] w-full text-sm">
+          <thead className="border-b bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+            <tr><th className="px-5 py-3">Produk</th><th className="px-4 py-3">Kategori</th><th className="px-4 py-3">Harga</th><th className="px-4 py-3">Stok</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-center">Aktif</th><th className="px-5 py-3 text-right">Aksi</th></tr>
+          </thead>
+          <tbody className="divide-y">
+            {isLoading ? Array.from({ length: 5 }).map((_, index) => <tr key={index}><td className="px-5 py-4" colSpan={7}><div className="h-11 animate-pulse rounded bg-slate-100" /></td></tr>) : filtered.map((item) => {
+              const status = getStatus(item)
+              const groups = optionGroups[item.id] ?? []
+              return <tr key={item.id} className={!item.is_active ? 'bg-slate-50/70 text-slate-400 opacity-65' : 'hover:bg-slate-50/70'}>
+                <td className="px-5 py-3.5"><div className="flex items-center gap-3"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#CCFBF1] text-sm font-extrabold text-[#0F766E]">{item.name.slice(0, 2).toUpperCase()}</div><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><span className="font-bold text-slate-900">{item.name}</span>{item.is_featured && <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#78350F]">Unggulan</span>}{promoLabels[item.id] && <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[11px] font-bold text-[#166534]">{promoLabels[item.id]}</span>}</div><p className="mt-1 max-w-[280px] truncate text-xs text-slate-500">{groups.length ? `${groups.length} grup opsi: ${groups.join(', ')}` : 'Tanpa opsi'}</p></div></div></td>
+                <td className="px-4 py-3.5 text-slate-600">{item.menu_categories?.name ?? '—'}</td>
+                <td className="px-4 py-3.5 font-semibold"><CurrencyDisplay value={item.price} /></td>
+                <td className="px-4 py-3.5">{stockState[item.id] ? <span className={stockState[item.id] === 'out' ? 'font-semibold text-red-700' : 'font-semibold text-amber-700'}>{stockState[item.id] === 'out' ? 'Habis' : 'Stok rendah'}</span> : <span className="text-slate-500">Tanpa stok</span>}</td>
+                <td className="px-4 py-3.5"><span className={status === 'active' ? 'rounded-full bg-[#DCFCE7] px-2.5 py-1 text-xs font-bold text-[#166534]' : status === 'low' ? 'rounded-full bg-[#FEF3C7] px-2.5 py-1 text-xs font-bold text-[#78350F]' : status === 'out' ? 'rounded-full bg-[#FEE2E2] px-2.5 py-1 text-xs font-bold text-[#991B1B]' : 'rounded-full bg-slate-200 px-2.5 py-1 text-xs font-bold text-slate-600'}>{statusLabel[status]}</span></td>
+                <td className="px-4 py-3.5 text-center"><Switch checked={item.is_active} disabled={setMenuActive.isPending} onCheckedChange={(isActive) => setMenuActive.mutate({ id: item.id, isActive }, { onError: (error) => toast({ title: 'Gagal mengubah status produk', description: humanizeError(error), variant: 'destructive' }) })} aria-label={`${item.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${item.name}`} /></td>
+                <td className="px-5 py-3.5 text-right"><button type="button" className="font-bold text-[#0F766E] underline underline-offset-2" onClick={() => navigate(`/admin/menu/${item.id}/edit`)}>Edit</button></td>
+              </tr>
+            })}
+            {!isLoading && filtered.length === 0 && <tr><td colSpan={7} className="px-5 py-16 text-center text-slate-500">Tidak ada produk yang cocok.</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

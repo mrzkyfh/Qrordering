@@ -1,7 +1,6 @@
-import { ArrowLeft } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { useOutlet } from '@/hooks/useOutlet'
-import { useMenuCategories, useMenuItems } from '@/hooks/queries/useMenuItems'
+import { useAdminMenuItems, useMenuCategories } from '@/hooks/queries/useMenuItems'
 import { useExtras } from '@/hooks/queries/useExtras'
 import { MenuItemForm } from '@/pages/admin/MenuManager'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -16,7 +15,9 @@ export default function MenuItemEditor() {
   const isEditing = Boolean(menuItemId)
   const categoriesQuery = useMenuCategories(activeOutletId ?? '')
   const extrasQuery = useExtras(activeOutletId ?? '')
-  const itemsQuery = useMenuItems(activeOutletId ?? '')
+  // Gunakan daftar admin supaya produk nonaktif tetap bisa dibuka dan
+  // dipulihkan melalui form edit.
+  const itemsQuery = useAdminMenuItems(activeOutletId ?? '')
   const item = isEditing
     ? itemsQuery.data?.find((menuItem) => menuItem.id === menuItemId)
     : undefined
@@ -30,7 +31,7 @@ export default function MenuItemEditor() {
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <PageHeader title={isEditing ? 'Edit Menu' : 'Tambah Menu'} />
+        <PageHeader title={isEditing ? 'Edit produk' : 'Tambah produk'} breadcrumb="Produk / Menu dan stok" />
         <Card className="max-w-4xl">
           <CardContent className="space-y-4 p-6">
             <div className="h-40 animate-pulse rounded-lg bg-muted" />
@@ -45,14 +46,14 @@ export default function MenuItemEditor() {
   if (isEditing && !item) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Menu Tidak Ditemukan" />
+        <PageHeader title="Produk tidak ditemukan" breadcrumb="Produk / Menu dan stok" />
         <Card className="max-w-4xl">
           <CardContent className="space-y-4 p-6">
             <p className="text-sm text-muted-foreground">
               Produk yang ingin diedit tidak tersedia atau sudah dihapus.
             </p>
             <Button variant="outline" onClick={() => navigate('/admin/menu')}>
-              <ArrowLeft className="mr-2 h-4 w-4" /> Kembali ke Daftar Menu
+              Kembali ke menu dan stok
             </Button>
           </CardContent>
         </Card>
@@ -62,9 +63,9 @@ export default function MenuItemEditor() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={isEditing ? 'Edit Menu' : 'Tambah Menu Baru'}>
+      <PageHeader title={isEditing ? 'Edit produk' : 'Tambah produk'} breadcrumb="Produk / Menu dan stok">
         <Button variant="outline" onClick={() => navigate('/admin/menu')}>
-          <ArrowLeft className="mr-2 h-4 w-4" /> Kembali
+          Kembali
         </Button>
       </PageHeader>
 

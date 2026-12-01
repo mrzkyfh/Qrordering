@@ -15,13 +15,14 @@ import {
   useCreateDevice,
   useCreateStaff,
   useChangeDevicePassword,
+  useDeleteStaff,
   useSetStaffPin,
   useUpdateStaff,
   type StaffRole,
 } from '@/hooks/queries/useStaff'
 import { useToast } from '@/hooks/use-toast'
 import { humanizeError } from '@/lib/errorMessage'
-import { ChefHat, KeyRound, LockKeyhole, Pencil, ShieldCheck, Smartphone, UserRound, Users } from 'lucide-react'
+import { ChefHat, KeyRound, LockKeyhole, Pencil, ShieldCheck, Smartphone, Trash2, UserRound, Users } from 'lucide-react'
 import { format } from 'date-fns'
 import { id } from 'date-fns/locale'
 import {
@@ -55,13 +56,14 @@ function useStaff(outletId: string, roles: UserRole[]) {
 
 export default function AdminStaffManager() {
   const { activeOutletId, activeOutlet } = useOutlet()
-  const { isOwner } = useAuth()
+  const { isOwner, profile } = useAuth()
   const roles = isOwner() ? OWNER_VISIBLE_ROLES : VISIBLE_ROLES
   const { data: staff = [], isLoading } = useStaff(activeOutletId ?? '', roles)
   const createStaff = useCreateStaff()
   const createDevice = useCreateDevice()
   const updateStaff = useUpdateStaff()
   const setStaffPin = useSetStaffPin()
+  const deleteStaff = useDeleteStaff()
   const changeDevicePassword = useChangeDevicePassword()
   const { toast } = useToast()
   const [createOpen, setCreateOpen] = useState(false)
@@ -82,6 +84,7 @@ export default function AdminStaffManager() {
   const [newPin, setNewPin] = useState('')
   const [passwordTarget, setPasswordTarget] = useState<Profile | null>(null)
   const [newPassword, setNewPassword] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Profile | null>(null)
 
   function openEdit(profile: Profile) {
     setEditTarget(profile)
@@ -136,6 +139,17 @@ export default function AdminStaffManager() {
     }
   }
 
+  async function submitDelete() {
+    if (!deleteTarget) return
+    try {
+      await deleteStaff.mutateAsync(deleteTarget.id)
+      toast({ title: 'Akun berhasil dihapus', description: `${deleteTarget.full_name} tidak lagi dapat masuk.` })
+      setDeleteTarget(null)
+    } catch (error) {
+      toast({ title: 'Gagal menghapus akun', description: humanizeError(error), variant: 'destructive' })
+    }
+  }
+
   async function submitStaff() {
     if (!activeOutletId || name.trim().length < 2 || !/^\d{4}$/.test(pin)) {
       toast({ title: 'Lengkapi nama dan PIN 4 digit', variant: 'destructive' }); return
@@ -185,7 +199,24 @@ export default function AdminStaffManager() {
           { key: 'login', header: 'Terakhir aktif', cell: (r) => r.last_login_at ? format(new Date(r.last_login_at), 'd MMM yyyy, HH:mm', { locale: id }) : 'Belum pernah' },
           { key: 'outlet', header: 'Outlet', cell: () => activeOutlet?.name ?? '—' },
           { key: 'status', header: 'Status', cell: (r) => <span className={r.is_active ? 'rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800' : 'rounded-full bg-gray-200 px-2.5 py-1 text-xs font-semibold text-gray-700'}>{r.is_active ? 'Aktif' : 'Nonaktif'}</span> },
-          { key: 'actions', header: 'Aksi', cell: (r) => r.role === 'owner' ? <span className="text-xs text-muted-foreground">Akun utama</span> : !isOwner() && r.role === 'admin' ? <span className="text-xs text-muted-foreground">Dikelola owner</span> : <div className="flex justify-end gap-1"><Button type="button" variant="ghost" size="sm" onClick={() => openEdit(r)}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>{r.role === 'pelanggan' ? <Button type="button" variant="ghost" size="sm" onClick={() => { setPasswordTarget(r); setNewPassword('') }}><LockKeyhole className="mr-1.5 h-4 w-4" />Password</Button> : <Button type="button" variant="ghost" size="sm" onClick={() => { setPinTarget(r); setNewPin('') }}><KeyRound className="mr-1.5 h-4 w-4" />PIN</Button>}</div> },
+          {
+            key: 'actions', header: 'Aksi', cell: (r) => {
+              const isCurrentOwner = r.role === 'owner' && r.id === profile?.id
+              const isProtectedOwner = r.role === 'owner' && !isCurrentOwner
+              const canDelete = isOwner() && r.id !== profile?.id && r.role !== 'owner'
+
+              if (isProtectedOwner) return <span className="text-xs text-muted-foreground">Akun utama</span>
+              if (!isOwner() && r.role === 'admin') return <span className="text-xs text-muted-foreground">Dikelola owner</span>
+
+              return <div className="flex justify-end gap-1">
+                {!isCurrentOwner && <Button type="button" variant="ghost" size="sm" onClick={() => openEdit(r)}><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>}
+                {r.role === 'pelanggan'
+                  ? <Button type="button" variant="ghost" size="sm" onClick={() => { setPasswordTarget(r); setNewPassword('') }}><LockKeyhole className="mr-1.5 h-4 w-4" />Password</Button>
+                  : <Button type="button" variant="ghost" size="sm" onClick={() => { setPinTarget(r); setNewPin('') }}><KeyRound className="mr-1.5 h-4 w-4" />PIN</Button>}
+                {canDelete && <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(r)}><Trash2 className="mr-1.5 h-4 w-4" />Hapus</Button>}
+              </div>
+            },
+          },
         ]}
       />
       <aside className="admin-card p-6">
@@ -235,6 +266,19 @@ export default function AdminStaffManager() {
           <DialogHeader><DialogTitle>Ubah Password — {passwordTarget?.full_name}</DialogTitle></DialogHeader>
           <div className="space-y-2"><label className="block"><span className="mb-1.5 block text-sm font-medium">Password baru</span><Input autoFocus type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Minimal 8 karakter" /></label><p className="text-xs text-muted-foreground">Perangkat harus masuk kembali menggunakan password baru.</p></div>
           <DialogFooter><Button variant="outline" onClick={() => { setPasswordTarget(null); setNewPassword('') }}>Batal</Button><Button onClick={() => void submitDevicePassword()} disabled={changeDevicePassword.isPending}>{changeDevicePassword.isPending ? 'Menyimpan...' : 'Simpan Password'}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Hapus akun?</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>Akun <strong className="text-foreground">{deleteTarget?.full_name}</strong> akan dihapus permanen.</p>
+            <p>Pengguna tersebut tidak dapat lagi masuk ke sistem. Tindakan ini tidak dapat dibatalkan.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>Batal</Button>
+            <Button variant="destructive" onClick={() => void submitDelete()} disabled={deleteStaff.isPending}>{deleteStaff.isPending ? 'Menghapus...' : 'Hapus akun'}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

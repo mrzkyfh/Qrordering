@@ -52,8 +52,8 @@ class SettingsHubPage extends StatelessWidget {
         ),
       SKNavRow(
         icon: Icons.print_outlined,
-        label: 'Perangkat',
-        desc: 'Printer kasir/dapur, koneksi, autoprint',
+        label: 'Printer Bluetooth',
+        desc: 'Hubungkan printer kasir/dapur dan atur cetak otomatis',
         onTap: () => _push(context, const DeviceSettingsPage()),
       ),
       SKNavRow(

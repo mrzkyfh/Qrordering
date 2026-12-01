@@ -62,6 +62,108 @@ export function useMenuItems(outletId: string, categoryId?: string) {
   })
 }
 
+/** Daftar admin mencakup produk nonaktif agar status dapat difilter dan dipulihkan. */
+export function useAdminMenuItems(outletId: string) {
+  return useQuery({
+    queryKey: ['admin-menu-items', outletId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('menu_items')
+        .select('*, menu_categories(name, id)')
+        .eq('outlet_id', outletId)
+        .order('is_featured', { ascending: false })
+        .order('sort_order')
+        .order('name')
+      if (error) throw error
+      return data as MenuItem[]
+    },
+    enabled: !!outletId,
+  })
+}
+
+export function useMenuOptionSummary(outletId: string) {
+  return useQuery({
+    queryKey: ['menu-option-summary', outletId],
+    queryFn: async () => {
+      const { data, error } = await anyTable('menu_item_extras')
+        .select('menu_item_id, menu_extras(name, outlet_id)')
+      if (error) return {} as Record<string, string[]>
+      const summary: Record<string, string[]> = {}
+      for (const row of data as Array<{ menu_item_id: string; menu_extras?: { name?: string; outlet_id?: string } | { name?: string; outlet_id?: string }[] | null }>) {
+        // PostgREST can return a to-one relation as either an object or an
+        // array, depending on the deployed relationship metadata.
+        const extra = Array.isArray(row.menu_extras) ? row.menu_extras[0] : row.menu_extras
+        if (extra?.outlet_id !== outletId || !extra.name) continue
+        ;(summary[row.menu_item_id] ??= []).push(extra.name)
+      }
+      return summary
+    },
+    enabled: !!outletId,
+  })
+}
+
+export function useSetMenuActive() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
+      const { error } = await supabase.from('menu_items').update({ is_active: isActive }).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-menu-items'] })
+      qc.invalidateQueries({ queryKey: ['menu-items'] })
+    },
+  })
+}
+
+export function useMenuStockState(outletId: string) {
+  return useQuery({
+    queryKey: ['menu-stock-state', outletId],
+    queryFn: async () => {
+      const { data, error } = await anyTable('menu_recipes')
+        .select('menu_item_id, ingredients(stock_qty, min_stock_qty)')
+      if (error) return {} as Record<string, 'low' | 'out'>
+      const state: Record<string, 'low' | 'out'> = {}
+      for (const row of data as Array<{ menu_item_id: string; ingredients?: { stock_qty?: number; min_stock_qty?: number } | { stock_qty?: number; min_stock_qty?: number }[] | null }>) {
+        const ingredient = Array.isArray(row.ingredients) ? row.ingredients[0] : row.ingredients
+        if (!ingredient) continue
+        if ((ingredient.stock_qty ?? 0) <= 0) state[row.menu_item_id] = 'out'
+        else if ((ingredient.stock_qty ?? Infinity) <= (ingredient.min_stock_qty ?? 0) && state[row.menu_item_id] !== 'out') state[row.menu_item_id] = 'low'
+      }
+      return state
+    },
+    enabled: !!outletId,
+  })
+}
+
+export function useMenuPromoLabels(outletId: string) {
+  return useQuery({
+    queryKey: ['menu-promo-labels', outletId],
+    queryFn: async () => {
+      const now = new Date().toISOString()
+      const { data: promos, error: promoError } = await anyTable('promos')
+        .select('id, type, value, is_active, start_date, end_date')
+        .eq('outlet_id', outletId)
+        .eq('is_active', true)
+      if (promoError || !promos?.length) return {} as Record<string, string>
+      const validPromos = new Map((promos as Array<{ id: string; type: string; value: number; start_date?: string | null; end_date?: string | null }>)
+        .filter((promo) => (!promo.start_date || promo.start_date <= now) && (!promo.end_date || promo.end_date >= now))
+        .map((promo) => [promo.id, promo]))
+      if (!validPromos.size) return {} as Record<string, string>
+      const { data: rows, error } = await anyTable('promo_products').select('promo_id, menu_item_id')
+      if (error) return {} as Record<string, string>
+      const labels: Record<string, string> = {}
+      for (const row of rows as Array<{ promo_id: string; menu_item_id: string }>) {
+        const promo = validPromos.get(row.promo_id)
+        if (!promo || labels[row.menu_item_id]) continue
+        labels[row.menu_item_id] = promo.type === 'percentage' ? `Promo -${promo.value}%` : 'Promo'
+      }
+      return labels
+    },
+    enabled: !!outletId,
+  })
+}
+
 export function useItemExtras(itemId: string | undefined) {
   return useQuery({
     queryKey: ['item-extras', itemId],

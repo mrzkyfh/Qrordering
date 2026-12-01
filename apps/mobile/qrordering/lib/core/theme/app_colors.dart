@@ -19,8 +19,8 @@ class AppColors {
 
   // ─── Netral / Slate (mayoritas UI) ────────────────────────────────────────
   // Latar aplikasi — slate sangat terang, kartu putih "mengambang" di atasnya.
-  static const background = Color(0xFFF7F8F9);
-  static const canvas = Color(0xFFF7F8F9);
+  static const background = Color(0xFFF7F7F8);
+  static const canvas = Color(0xFFF7F7F8);
   // Surface untuk highlight halus / selected state (netral, BUKAN pink).
   static const backgroundLight = Color(0xFFF1F5F9); // slate-100
   static const backgroundDark = Color(0xFFE2E8F0); // slate-200
@@ -42,8 +42,8 @@ class AppColors {
   static const slate900 = Color(0xFF0F172A);
 
   // Text
-  static const textPrimary = Color(0xFF191D21);
-  static const textSecondary = Color(0xFF6F7782);
+  static const textPrimary = Color(0xFF1F2328);
+  static const textSecondary = Color(0xFF6B7280);
   static const textDisabled = Color(0xFF94A3B8); // slate-400
   static const textOnPrimary = Color(0xFFFFFFFF);
   static const textOnTeal = Color(0xFFFFFFFF);
@@ -61,10 +61,18 @@ class AppColors {
   static const accentForeground = Color(0xFF115E59);
 
   // ─── Status semantik ──────────────────────────────────────────────────────
-  static const success = Color(0xFF10B981);
+  static const success = Color(0xFF166534);
+  static const successBackground = Color(0xFFDCFCE7);
   static const warning = Color(0xFFF59E0B);
-  static const info = Color(0xFF3B82F6);
-  static const error = Color(0xFFDC2626);
+  static const warningForeground = Color(0xFF78350F);
+  static const warningBackground = Color(0xFFFEF3C7);
+  static const info = Color(0xFF1E3A8A);
+  static const infoBackground = Color(0xFFDBEAFE);
+  static const neutral = Color(0xFF374151);
+  static const neutralBackground = Color(0xFFE5E7EB);
+  static const error = Color(0xFF991B1B);
+  static const errorBackground = Color(0xFFFEE2E2);
+  static const destructive = Color(0xFFB91C1C);
 
   // Order status — Draft=Gray · Diproses=Blue · Disajikan=Indigo · Selesai=Green · Void=Red
   static const statusDraft = Color(0xFF64748B); // slate-500

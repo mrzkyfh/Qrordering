@@ -98,7 +98,7 @@ void main() {
     expect(find.text('Manajer Utama'), findsOneWidget);
     expect(find.text('Manajer Tanpa Akses'), findsOneWidget);
     expect(find.text('Tidak memiliki akses refund'), findsOneWidget);
-    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(find.text('Terkunci'), findsOneWidget);
     expect(find.text('Kasir Tidak Berwenang'), findsNothing);
     expect(find.text('Admin Tanpa PIN'), findsNothing);
     expect(tester.takeException(), isNull);

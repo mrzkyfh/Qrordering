@@ -485,10 +485,13 @@ class _DeadLetterBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
-              const Icon(
-                Icons.sync_problem,
-                size: 18,
-                color: Color(0xFFC62828),
+              const Text(
+                'Gagal',
+                style: TextStyle(
+                  color: Color(0xFFC62828),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(

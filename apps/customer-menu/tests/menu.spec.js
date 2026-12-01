@@ -310,45 +310,30 @@ test('tab kategori mengikuti urutan setting dan menu dibagi per kategori', async
   await expect(page.locator('#menu-category-cat-2')).toBeVisible()
 })
 
-test('produk unggulan muncul sebagai bagian rekomendasi dan tetap ada di kategorinya', async ({ page }) => {
+test('produk unggulan ditandai di samping nama pada kategori asalnya', async ({ page }) => {
   await openMenu(page)
 
-  const recommendation = page.locator('#menu-recommendation')
-  await expect(recommendation.getByRole('heading')).toHaveText('Rekomendasi Produk')
-  await expect(recommendation.locator('.menu-card')).toHaveCount(1)
-  await expect(recommendation).toContainText('Kebab Ayam')
-  await expect(recommendation.locator('.featured-badge')).toHaveText('★ Unggulan')
-  await expect(page.locator('#menu-category-cat-1')).toContainText('Kebab Ayam')
+  await expect(page.locator('#menu-recommendation')).toHaveCount(0)
+  const category = page.locator('#menu-category-cat-1')
+  await expect(category).toContainText('Kebab Ayam')
+  await expect(category.locator('.menu-title-row .featured-badge')).toHaveText('Unggulan')
 })
 
-test('layar pembuka menampilkan outlet, meja, petunjuk, dan pilihan layanan', async ({ page }) => {
-  const coverUrl = 'https://images.example.com/outlet.jpg'
-  await page.route(coverUrl, route => route.fulfill({
-    contentType: 'image/svg+xml',
-    body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="100%" height="100%" fill="#eee"/></svg>',
-  }))
-  await installSupabaseMock(page, { coverUrl })
+test('layar pembuka menampilkan identitas outlet, meja, langkah, dan pilihan layanan', async ({ page }) => {
+  await installSupabaseMock(page)
   await page.goto('/?token=valid-token')
 
   await expect(page.locator('#welcomeScreen')).toBeVisible({ timeout: 5_000 })
-  await expect(page.locator('#welcomeOutletName')).toHaveText('QR Ordering')
+  await expect(page.locator('#welcomeTitle')).toHaveText('QR Ordering')
   await expect(page.locator('#welcomeTableLabel')).toContainText('Meja A1')
-  await expect(page.locator('#welcomeHeroImage')).toHaveAttribute('src', coverUrl)
-  await expect(page.locator('#welcomeHeroImage')).toHaveCSS('object-fit', 'contain')
-  await expect(page.locator('#welcomeHeroBackdrop')).toHaveAttribute('src', coverUrl)
-  await expect(page.locator('#welcomeHeroBackdrop')).toHaveCSS('object-fit', 'cover')
-  await expect(page.locator('.welcome-hero')).toHaveClass(/has-fitted-image/)
-  await expect(page.locator('.welcome-hero')).toHaveCSS('aspect-ratio', '640 / 360')
-  await expect(page.getByRole('heading', { name: 'Cara memesan' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mau makan di mana?' })).toBeVisible()
+  await expect(page.locator('.welcome-step')).toHaveCount(3)
+  await expect(page.getByText('Bayar QRIS', { exact: true })).toBeVisible()
   await expect(page.locator('#initialNameOverlay')).toBeVisible()
   await expect(page.locator('#initialCustomerName')).toHaveAttribute('required', '')
-  await expect(page.getByRole('button', { name: 'Makan di Tempat' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Bawa Pulang' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Makan di tempat/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Bawa pulang/ })).toBeVisible()
   await expect(page.locator('#app')).toBeHidden()
-
-  await page.locator('#welcomeHeroImage').dispatchEvent('error')
-  await expect(page.locator('#welcomeHeroImage')).toBeHidden()
-  await expect(page.locator('#welcomeHeroBackdrop')).toBeHidden()
 })
 
 test('layar pembuka tetap utuh pada ponsel sempit dan lebar', async ({ page }) => {
@@ -364,11 +349,11 @@ test('layar pembuka tetap utuh pada ponsel sempit dan lebar', async ({ page }) =
 
     const layout = await page.evaluate(() => {
       const serviceButtons = [...document.querySelectorAll('.welcome-service-btn')]
-      const outletCard = document.querySelector('.welcome-outlet-card')
+      const panel = document.querySelector('.welcome-body')
       return {
         viewportWidth: window.innerWidth,
         documentWidth: document.documentElement.scrollWidth,
-        card: outletCard?.getBoundingClientRect(),
+        card: panel?.getBoundingClientRect(),
         buttons: serviceButtons.map(button => button.getBoundingClientRect()),
       }
     })
@@ -404,15 +389,15 @@ test('jenis layanan tersimpan pada pesanan dan keranjangnya tidak tercampur', as
   await expect(page.locator('#cartFab')).toBeHidden()
   await page.getByRole('button', { name: 'Tambah Es Kopi' }).click()
   await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
-  await expect(page.locator('#checkoutItems')).toContainText('Bawa Pulang')
+  await expect(page.locator('#cartTableBadge')).toHaveText('Bawa pulang')
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
   const notes = await page.evaluate(() => window.__rpcCalls
     .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_notes)
   expect(notes).toContain('Jenis layanan: Bawa Pulang')
 
-  await page.getByRole('button', { name: 'Oke, Terima Kasih!' }).click()
+  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
+  await page.getByRole('button', { name: 'Tutup' }).click()
   await page.locator('#tableBadge').click()
   await page.getByRole('button', { name: 'Makan di Tempat' }).click()
   await expect(page.locator('#fabCount')).toHaveText('1')
@@ -490,11 +475,10 @@ test('menu dapat dicari, ditambahkan, dan dikirim satu kali', async ({ page }) =
 
   await page.locator('#cartFabBtn').click()
   await expect(page.getByRole('dialog', { name: 'Keranjang' })).toBeVisible()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
-  await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeVisible()
-  await expect(page.locator('#successNum')).toHaveText('ORD-001')
+  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
+  await expect(page.locator('#paymentOrderMeta')).toContainText('ORD-001')
   const submitted = await page.evaluate(
     () => window.__rpcCalls.filter(call => call.name === 'submit_qr_order'),
   )
@@ -517,8 +501,6 @@ test('catatan tersimpan per menu dan terpisah dari catatan pesanan', async ({ pa
   await page.locator('#cartFabBtn').click()
   await expect(page.locator('.cart-item')).toHaveCount(2)
 
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
-  await expect(page.locator('#checkoutItems')).toContainText('Tanpa bawang, sambal dipisah')
   await page.locator('#orderNotes').fill('Antar semua menu bersamaan')
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
@@ -555,9 +537,8 @@ test('topping dapat diganti dan ditambah tanpa menghapus item keranjang', async 
   await expect(page.locator('#cartItems')).not.toContainText('Keju')
   await expect(page.locator('#cartItems')).toContainText('Telur, Sosis')
   await expect(page.locator('#cartItems')).toContainText('Saus dipisah')
-  await expect(page.locator('#cartTotal')).toHaveText(/Rp\s*33\.600/)
+  await expect(page.locator('#checkoutTotal')).toHaveText(/Rp\s*33\.600/)
 
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
   const submittedItem = await page.evaluate(() => window.__rpcCalls
     .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_items?.[0])
@@ -732,14 +713,11 @@ test('perubahan keranjang membatalkan promo agar total tidak memakai nilai lama'
   await openMenu(page)
   await page.getByRole('button', { name: 'Tambah Es Kopi' }).click()
   await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await page.locator('#promoCodeInput').fill('HEMAT')
   await page.locator('#applyPromoBtn').click()
   await expect(page.locator('#applyPromoBtn')).toHaveText('Hapus')
 
-  await page.getByRole('button', { name: 'Kembali ke keranjang' }).click()
   await page.locator('.cart-item [data-action="inc"]').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
 
   await expect(page.locator('#applyPromoBtn')).toHaveText('Pakai')
   await expect(page.locator('#promoFeedback')).toContainText(
@@ -764,7 +742,6 @@ test('catatan menu disembunyikan saat pengaturan outlet menonaktifkannya', async
   await page.locator('#cartFabBtn').click()
 
   await expect(page.locator('.btn-item-note')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await expect(page.locator('#orderNotesGroup')).toBeHidden()
 })
 
@@ -787,12 +764,11 @@ test('gangguan jaringan dapat dicoba ulang dengan ID sama pada WebView lama', as
   await openMenu(page, { failFirstCreate: true, disableRandomUuid: true })
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
 
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
   await expect(page.locator('#toast')).toContainText('Koneksi bermasalah')
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
-  await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
 
   const requestIds = await page.evaluate(() =>
     window.__rpcCalls
@@ -808,10 +784,9 @@ test('frontend tetap dapat memesan selama migrasi idempotensi belum aktif', asyn
   await openMenu(page, { missingIdempotencyRpc: true })
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
-  await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
   const attempts = await page.evaluate(() =>
     window.__rpcCalls.filter(call => call.name === 'create_self_order'),
   )
@@ -821,74 +796,16 @@ test('frontend tetap dapat memesan selama migrasi idempotensi belum aktif', asyn
   expect(attempts[2].args.p_request_id).toBeUndefined()
 })
 
-test('member earning-only ikut ke order tanpa membuka lookup atau penukaran poin', async ({ page }) => {
+test('keranjang dan konfirmasi menyatu tanpa kontrol loyalty petugas', async ({ page }) => {
   await openMenu(page)
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
-
-  await expect(page.locator('#memberPhoneInput')).toHaveCount(1)
+  await expect(page.getByRole('dialog', { name: 'Keranjang' })).toBeVisible()
+  await expect(page.getByText('Konfirmasi Pesanan')).toHaveCount(0)
+  await expect(page.locator('#memberPhoneInput')).toHaveCount(0)
   await expect(page.locator('#memberLookupBtn')).toHaveCount(0)
   await expect(page.locator('#redeemInput')).toHaveCount(0)
   await expect(page.locator('#redeemBtn')).toHaveCount(0)
-  await page.locator('#memberPhoneInput').fill('+62 812-3456-789')
-
-  await page.locator('#promoCodeInput').fill('HEMAT')
-  await page.locator('#applyPromoBtn').click()
-  await expect(page.locator('#applyPromoBtn')).toHaveText('Hapus')
-  await page.locator('#applyPromoBtn').click()
-  await expect(page.locator('#applyPromoBtn')).toHaveText('Pakai')
-
-  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
-  await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeVisible()
-
-  const { counts, orderArgs } = await page.evaluate(() => ({
-    counts: Object.fromEntries(
-      ['find_loyalty_member_by_phone', 'validate_loyalty_redeem', 'validate_promo_code']
-        .map(name => [name, window.__rpcCalls.filter(call => call.name === name).length]),
-    ),
-    orderArgs: window.__rpcCalls.find(call => call.name === 'submit_qr_order')?.args,
-  }))
-  expect(counts).toEqual({
-    find_loyalty_member_by_phone: 0,
-    validate_loyalty_redeem: 0,
-    validate_promo_code: 1,
-  })
-  expect(orderArgs.p_member_phone).toBe('+62 812-3456-789')
-  expect(orderArgs.p_member_id).toBeUndefined()
-  expect(orderArgs.p_redeem_points).toBeUndefined()
-})
-
-test('nomor member tidak dibuang diam-diam bila backend member belum tersedia', async ({ page }) => {
-  await openMenu(page, { missingIdempotencyRpc: true })
-  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
-  await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
-  await page.locator('#memberPhoneInput').fill('08123456789')
-  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
-
-  await expect(page.locator('#toast')).toContainText('Fitur member sedang disiapkan')
-  await expect(page.getByRole('dialog', { name: 'Pesanan Terkirim!' })).toBeHidden()
-  const attempts = await page.evaluate(() =>
-    window.__rpcCalls.filter(call => call.name === 'create_self_order'),
-  )
-  expect(attempts).toHaveLength(1)
-  expect(attempts[0].args.p_member_phone).toBe('08123456789')
-})
-
-test('nomor member yang belum valid ditolak sebelum membuat order', async ({ page }) => {
-  await openMenu(page)
-  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
-  await page.locator('#cartFabBtn').click()
-  await page.getByRole('button', { name: 'Pesan Sekarang' }).click()
-  await page.locator('#memberPhoneInput').fill('123')
-  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
-
-  await expect(page.locator('#toast')).toContainText('Nomor HP member belum valid')
-  const attempts = await page.evaluate(() =>
-    window.__rpcCalls.filter(call => ['submit_qr_order', 'create_self_order'].includes(call.name)),
-  )
-  expect(attempts).toHaveLength(0)
 })
 
 test('riwayat pesanan hanya dikirim dengan token akses dan mengabaikan ID lama', async ({ page }) => {

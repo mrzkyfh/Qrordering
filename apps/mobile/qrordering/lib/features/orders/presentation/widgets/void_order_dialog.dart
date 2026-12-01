@@ -455,10 +455,9 @@ class _VoidOrderDialogState extends State<_VoidOrderDialog>
                 color: const Color(0xFFF5F5F5),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Icon(
-                Icons.close,
-                size: 12,
-                color: Color(0xFF888888),
+              child: const Text(
+                'Tutup',
+                style: TextStyle(fontSize: 9, color: Color(0xFF666666)),
               ),
             ),
           ),
@@ -598,10 +597,9 @@ class _VoidOrderDialogState extends State<_VoidOrderDialog>
                       style: TextStyle(fontSize: 12, color: Color(0xFFBBBBBB)),
                     ),
             ),
-            const Icon(
-              Icons.keyboard_arrow_down,
-              size: 16,
-              color: Color(0xFFBBBBBB),
+            const Text(
+              'Pilih',
+              style: TextStyle(fontSize: 10, color: Color(0xFF888888)),
             ),
           ],
         ),
@@ -633,11 +631,7 @@ class _VoidOrderDialogState extends State<_VoidOrderDialog>
               style: const TextStyle(fontSize: 11, color: _kRed),
             ),
             const SizedBox(height: 4),
-            TextButton.icon(
-              onPressed: _loadStaff,
-              icon: const Icon(Icons.refresh, size: 14),
-              label: const Text('Coba Lagi'),
-            ),
+            TextButton(onPressed: _loadStaff, child: const Text('Coba Lagi')),
           ],
         ),
       );
@@ -730,10 +724,9 @@ class _VoidOrderDialogState extends State<_VoidOrderDialog>
                     ),
                   ),
                   if (!canApprove)
-                    const Icon(
-                      Icons.lock_outline,
-                      size: 15,
-                      color: Color(0xFFAAAAAA),
+                    const Text(
+                      'Terkunci',
+                      style: TextStyle(fontSize: 9, color: Color(0xFFAAAAAA)),
                     )
                   else
                     Container(
@@ -1052,10 +1045,9 @@ class _NumKey extends StatelessWidget {
             border: Border.all(color: const Color(0xFFEFEFEF), width: 0.5),
           ),
           child: isBackspace
-              ? const Icon(
-                  Icons.backspace_outlined,
-                  size: 14,
-                  color: Color(0xFF666666),
+              ? const Text(
+                  'Hapus',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF666666)),
                 )
               : Text(
                   label,
