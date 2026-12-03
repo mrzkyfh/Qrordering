@@ -203,6 +203,10 @@ class _DeviceSettingsPageState extends State<DeviceSettingsPage> {
       strukEnabled: jenis != 'dapur',
       dapurEnabled: jenis == 'dapur',
       autoOrder: jenis == 'dapur',
+      // Jalur tambah cepat hanya membuat printer dapur untuk aplikasi QR
+      // Ordering. Pesanan pelanggan harus langsung mencetak tiket tanpa
+      // pengguna perlu menemukan toggle lanjutan terlebih dahulu.
+      autoQrOrder: jenis == 'dapur',
     );
     if (!mounted) return;
     final saved = await Navigator.of(context).push<SavedPrinter>(

@@ -47,9 +47,13 @@ async function installSupabaseMock(
     cart = null,
     createError = null,
     failFirstCreate = false,
-    missingIdempotencyRpc = false,
     missingSnapshotRpc = false,
     disableRandomUuid = false,
+    geolocationErrorCode = null,
+    unsupportedGeolocation = false,
+    createErrorCode = null,
+    createErrorDistanceMeters = null,
+    createDelayMs = 0,
     coverUrl = null,
     allowNotes = true,
     extras = [],
@@ -63,7 +67,11 @@ async function installSupabaseMock(
       storedCart,
       orderError,
       failFirst,
-      missingRpc,
+      orderErrorCode,
+      orderErrorDistanceMeters,
+      locationErrorCode,
+      locationUnsupported,
+      orderDelayMs,
       missingMenuSnapshot,
       withoutRandomUuid,
       customerMenuCoverUrl,
@@ -72,8 +80,28 @@ async function installSupabaseMock(
       menuCategories,
     }) => {
       window.__rpcCalls = []
+      window.__functionCalls = []
       window.__fromCalls = []
       window.__createAttempts = 0
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: locationUnsupported ? undefined : {
+          getCurrentPosition(success, failure, options) {
+            window.__geolocationOptions = options
+            if (locationErrorCode) {
+              failure({ code: locationErrorCode })
+              return
+            }
+            success({
+              coords: {
+                latitude: 3.139,
+                longitude: 101.686,
+                accuracy: 12,
+              },
+            })
+          },
+        },
+      })
       if (withoutRandomUuid) {
         Object.defineProperty(window.crypto, 'randomUUID', {
           value: undefined,
@@ -186,40 +214,6 @@ async function installSupabaseMock(
                 error: null,
               }
             }
-            if (name === 'submit_qr_order' && missingRpc) {
-              return {
-                data: null,
-                error: {
-                  code: 'PGRST202',
-                  message: 'Could not find the function submit_qr_order',
-                },
-              }
-            }
-            if (name === 'submit_qr_order' || name === 'create_self_order') {
-              window.__createAttempts += 1
-              if (missingRpc && args.p_request_id) {
-                return {
-                  data: null,
-                  error: {
-                    code: 'PGRST202',
-                    message: 'Could not find the function create_self_order with p_request_id',
-                  },
-                }
-              }
-              if (failFirst && window.__createAttempts === 1) {
-                return { data: null, error: { message: 'Failed to fetch' } }
-              }
-              return orderError
-                ? { data: null, error: { message: orderError } }
-                : {
-                    data: {
-                      order_id: '11111111-1111-4111-8111-111111111111',
-                      order_number: 'ORD-001',
-                      access_token: '22222222-2222-4222-8222-222222222222',
-                    },
-                    error: null,
-                  }
-            }
             if (name === 'find_loyalty_member_by_phone') {
               return {
                 data: {
@@ -251,6 +245,46 @@ async function installSupabaseMock(
             if (name === 'get_self_orders') return { data: [], error: null }
             return { data: null, error: null }
           },
+          functions: {
+            invoke: async (name, { body }) => {
+              window.__functionCalls.push({ name, body })
+              if (name !== 'create-order') {
+                return { data: null, error: { message: 'Unknown function' } }
+              }
+              window.__createAttempts += 1
+              if (orderDelayMs) {
+                await new Promise(resolve => setTimeout(resolve, orderDelayMs))
+              }
+              if (failFirst && window.__createAttempts === 1) {
+                return { data: null, error: { message: 'Failed to fetch' } }
+              }
+              if (orderError) {
+                return {
+                  data: null,
+                  error: {
+                    message: 'Edge Function returned a non-2xx status code',
+                    context: {
+                      json: async () => ({
+                        code: orderErrorCode || 'ORDER_REJECTED',
+                        message: orderError,
+                        distance_meters: orderErrorDistanceMeters,
+                      }),
+                    },
+                  },
+                }
+              }
+              return {
+                data: {
+                  order_id: '11111111-1111-4111-8111-111111111111',
+                  order_number: 'ORD-001',
+                  access_token: '22222222-2222-4222-8222-222222222222',
+                  total_amount: 22400,
+                  status: 'draft',
+                },
+                error: null,
+              }
+            },
+          },
         }),
       }
     },
@@ -259,7 +293,11 @@ async function installSupabaseMock(
       storedCart: cart,
       orderError: createError,
       failFirst: failFirstCreate,
-      missingRpc: missingIdempotencyRpc,
+      orderErrorCode: createErrorCode,
+      orderErrorDistanceMeters: createErrorDistanceMeters,
+      locationErrorCode: geolocationErrorCode,
+      locationUnsupported: unsupportedGeolocation,
+      orderDelayMs: createDelayMs,
       missingMenuSnapshot: missingSnapshotRpc,
       withoutRandomUuid: disableRandomUuid,
       customerMenuCoverUrl: coverUrl,
@@ -392,8 +430,8 @@ test('jenis layanan tersimpan pada pesanan dan keranjangnya tidak tercampur', as
   await expect(page.locator('#cartTableBadge')).toHaveText('Bawa pulang')
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
-  const notes = await page.evaluate(() => window.__rpcCalls
-    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_notes)
+  const notes = await page.evaluate(() => window.__functionCalls
+    .find(call => call.name === 'create-order')?.body?.notes)
   expect(notes).toContain('Jenis layanan: Bawa Pulang')
 
   await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
@@ -480,10 +518,99 @@ test('menu dapat dicari, ditambahkan, dan dikirim satu kali', async ({ page }) =
   await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
   await expect(page.locator('#paymentOrderMeta')).toContainText('ORD-001')
   const submitted = await page.evaluate(
-    () => window.__rpcCalls.filter(call => call.name === 'submit_qr_order'),
+    () => window.__functionCalls.filter(call => call.name === 'create-order'),
   )
   expect(submitted).toHaveLength(1)
-  expect(submitted[0].args.p_customer_name).toBe('Budi')
+  expect(submitted[0].body.customer_name).toBe('Budi')
+  expect(submitted[0].body.lat).toBe(3.139)
+  expect(submitted[0].body.lng).toBe(101.686)
+  expect(submitted[0].body.accuracy).toBe(12)
+  expect(submitted[0].body.table_token).toBe('valid-token')
+  expect(await page.evaluate(() => window.__rpcCalls.some(
+    call => ['submit_qr_order', 'create_self_order'].includes(call.name),
+  ))).toBe(false)
+  expect(await page.evaluate(() => window.__geolocationOptions)).toEqual({
+    enableHighAccuracy: true,
+    timeout: 10_000,
+    maximumAge: 0,
+  })
+})
+
+test('checkout menampilkan perkiraan jarak bila pelanggan di luar geofence', async ({ page }) => {
+  await openMenu(page, {
+    createError: 'Lokasi Anda berada di luar jangkauan toko.',
+    createErrorCode: 'OUT_OF_RANGE',
+    createErrorDistanceMeters: 2300,
+  })
+  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+  await page.locator('#cartFabBtn').click()
+  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
+
+  await expect(page.locator('#toast')).toContainText('2,3 km')
+  await expect(page.locator('#toast')).toContainText('di sekitar toko')
+  await expect(page.getByRole('dialog', { name: 'Keranjang' })).toBeVisible()
+})
+
+test('checkout menjelaskan cara mengaktifkan izin lokasi', async ({ page }) => {
+  await openMenu(page, { geolocationErrorCode: 1 })
+  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+  await page.locator('#cartFabBtn').click()
+  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
+
+  await expect(page.locator('#toast')).toContainText('Izin lokasi ditolak')
+  await expect(page.locator('#toast')).toContainText('Safari')
+  await expect(page.locator('#toast')).toContainText('Chrome')
+  expect(await page.evaluate(() => window.__functionCalls)).toHaveLength(0)
+})
+
+test('checkout meminta GPS presisi bila akurasi lokasi rendah', async ({ page }) => {
+  await openMenu(page, {
+    createError: 'Lokasi belum cukup akurat. Aktifkan GPS presisi lalu coba lagi.',
+    createErrorCode: 'LOW_ACCURACY',
+  })
+  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+  await page.locator('#cartFabBtn').click()
+  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
+
+  await expect(page.locator('#toast')).toContainText('GPS presisi')
+})
+
+for (const { code, expected } of [
+  { code: 2, expected: 'Posisi tidak tersedia' },
+  { code: 3, expected: 'Pencarian lokasi terlalu lama' },
+]) {
+  test(`checkout menangani geolocation error ${code}`, async ({ page }) => {
+    await openMenu(page, { geolocationErrorCode: code })
+    await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+    await page.locator('#cartFabBtn').click()
+    await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
+
+    await expect(page.locator('#toast')).toContainText(expected)
+    expect(await page.evaluate(() => window.__functionCalls)).toHaveLength(0)
+  })
+}
+
+test('checkout menjelaskan bila browser tidak mendukung geolocation', async ({ page }) => {
+  await openMenu(page, { unsupportedGeolocation: true })
+  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+  await page.locator('#cartFabBtn').click()
+  await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
+
+  await expect(page.locator('#toast')).toContainText('tidak mendukung lokasi')
+  expect(await page.evaluate(() => window.__functionCalls)).toHaveLength(0)
+})
+
+test('checkout menonaktifkan tombol dan mencegah pesanan ganda', async ({ page }) => {
+  await openMenu(page, { createDelayMs: 200 })
+  await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
+  await page.locator('#cartFabBtn').click()
+
+  const submitButton = page.locator('#submitBtn')
+  await submitButton.click()
+  await expect(submitButton).toBeDisabled()
+  await submitButton.evaluate(button => button.click())
+  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
+  expect(await page.evaluate(() => window.__functionCalls)).toHaveLength(1)
 })
 
 test('catatan tersimpan per menu dan terpisah dari catatan pesanan', async ({ page }) => {
@@ -504,15 +631,15 @@ test('catatan tersimpan per menu dan terpisah dari catatan pesanan', async ({ pa
   await page.locator('#orderNotes').fill('Antar semua menu bersamaan')
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
-  const request = await page.evaluate(() => window.__rpcCalls
-    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args)
-  expect(request.p_items).toHaveLength(2)
-  expect(request.p_items.map(item => item.notes)).toEqual([
+  const request = await page.evaluate(() => window.__functionCalls
+    .find(call => call.name === 'create-order')?.body)
+  expect(request.items).toHaveLength(2)
+  expect(request.items.map(item => item.notes)).toEqual([
     'Tanpa bawang, sambal dipisah',
     null,
   ])
-  expect(request.p_notes).toContain('Antar semua menu bersamaan')
-  expect(request.p_notes).not.toContain('Tanpa bawang, sambal dipisah')
+  expect(request.notes).toContain('Antar semua menu bersamaan')
+  expect(request.notes).not.toContain('Tanpa bawang, sambal dipisah')
 })
 
 test('topping dapat diganti dan ditambah tanpa menghapus item keranjang', async ({ page }) => {
@@ -540,8 +667,8 @@ test('topping dapat diganti dan ditambah tanpa menghapus item keranjang', async 
   await expect(page.locator('#checkoutTotal')).toHaveText(/Rp\s*33\.600/)
 
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
-  const submittedItem = await page.evaluate(() => window.__rpcCalls
-    .find(call => ['submit_qr_order', 'create_self_order'].includes(call.name))?.args?.p_items?.[0])
+  const submittedItem = await page.evaluate(() => window.__functionCalls
+    .find(call => call.name === 'create-order')?.body?.items?.[0])
   expect(submittedItem.notes).toBe('Saus dipisah')
   expect(submittedItem.options.map(option => option.option_name)).toEqual([
     'Telur',
@@ -771,29 +898,28 @@ test('gangguan jaringan dapat dicoba ulang dengan ID sama pada WebView lama', as
   await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
 
   const requestIds = await page.evaluate(() =>
-    window.__rpcCalls
-      .filter(call => call.name === 'submit_qr_order')
-      .map(call => call.args.p_request_id),
+    window.__functionCalls
+      .filter(call => call.name === 'create-order')
+      .map(call => call.body.request_id),
   )
   expect(requestIds).toHaveLength(2)
   expect(requestIds[0]).toMatch(/^[0-9a-f-]{36}$/i)
   expect(requestIds[1]).toBe(requestIds[0])
 })
 
-test('frontend tetap dapat memesan selama migrasi idempotensi belum aktif', async ({ page }) => {
-  await openMenu(page, { missingIdempotencyRpc: true })
+test('checkout tidak kembali ke RPC publik saat Edge Function belum siap', async ({ page }) => {
+  await openMenu(page, {
+    createError: 'Layanan pesanan belum siap.',
+    createErrorCode: 'SERVICE_UNAVAILABLE',
+  })
   await page.getByRole('button', { name: 'Tambah Kebab Ayam' }).click()
   await page.locator('#cartFabBtn').click()
   await page.getByRole('button', { name: 'Kirim Pesanan' }).click()
 
-  await expect(page.getByRole('dialog', { name: 'Pembayaran' })).toBeVisible()
-  const attempts = await page.evaluate(() =>
-    window.__rpcCalls.filter(call => call.name === 'create_self_order'),
-  )
-  expect(attempts).toHaveLength(3)
-  expect(attempts[0].args.p_request_id).toMatch(/^[0-9a-f-]{36}$/i)
-  expect(attempts[1].args.p_request_id).toBe(attempts[0].args.p_request_id)
-  expect(attempts[2].args.p_request_id).toBeUndefined()
+  await expect(page.locator('#toast')).toContainText('Layanan pesanan belum siap.')
+  expect(await page.evaluate(() => window.__rpcCalls.some(
+    call => ['submit_qr_order', 'create_self_order'].includes(call.name),
+  ))).toBe(false)
 })
 
 test('keranjang dan konfirmasi menyatu tanpa kontrol loyalty petugas', async ({ page }) => {

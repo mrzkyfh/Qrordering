@@ -1275,15 +1275,17 @@ async function submitOrder() {
     const customerName = requireCustomerName('customerName')
     if (!customerName) return
     btn.disabled = true
-    btn.firstElementChild.textContent = 'Mengirim...'
+    btn.firstElementChild.textContent = 'Mencari lokasi...'
 
     try {
+        const location = await getCurrentLocation()
+        btn.firstElementChild.textContent = 'Mengirim...'
         const notes        = itemNotesAllowed()
             ? el('orderNotes').value.trim() || null
             : null
         const serviceNotes = buildServiceNotes(notes)
 
-        // Satu RPC atomik: order + items + options dalam satu transaksi.
+        // Edge Function memanggil RPC atomik: order + items + options dalam satu transaksi.
         // Sebelumnya 3 insert terpisah → putus koneksi di tengah bisa
         // meninggalkan order tanpa item / item tanpa opsi.
         const items = state.cart.map(i => {
@@ -1308,43 +1310,26 @@ async function submitOrder() {
         // Total dan diskon dihitung server. Klien hanya mengirim kode promo dan
         // nomor HP member earning-only, bukan nominal diskon atau UUID member.
         const requestId = getOrCreateOrderRequestId()
-        const orderArgs = {
-            p_outlet_id:     state.outlet.id,
-            p_table_id:      state.table.id,
-            p_items:         items,
-            p_table_token:   state.tableToken,
-            p_customer_name: customerName,
-            p_notes:         serviceNotes,
-            p_promo_code:    state.promoCode || null,
-            p_member_phone:  state.memberPhone || null,
-            p_request_id:    requestId,
-            p_product_promo_id: state.promoCode ? null : state.promoId,
+        const orderRequest = {
+            outlet_id: state.outlet.id,
+            table_id: state.table.id,
+            table_token: state.tableToken,
+            items,
+            customer_name: customerName,
+            notes: serviceNotes,
+            promo_code: state.promoCode || null,
+            member_phone: state.memberPhone || null,
+            request_id: requestId,
+            product_promo_id: state.promoCode ? null : state.promoId,
+            lat: location.lat,
+            lng: location.lng,
+            accuracy: location.accuracy,
         }
-        let result = await sb.rpc('submit_qr_order', orderArgs)
-        // Tetap kompatibel selama deployment database dan frontend bergulir.
-        if (isMissingCanonicalOrderRpc(result.error)) {
-            const { p_product_promo_id: _, ...memberPhoneArgs } = orderArgs
-            result = await sb.rpc('create_self_order', memberPhoneArgs)
-        }
-
-        // Kompatibilitas untuk checkout TANPA member saat migration baru belum
-        // diterapkan. Nomor member tidak boleh dibuang diam-diam; bila diisi,
-        // pelanggan diminta mencoba lagi setelah backend siap.
-        if (isMissingIdempotencyRpc(result.error)) {
-            const { p_member_phone: _, p_product_promo_id: __, ...baseArgs } = orderArgs
-            const idempotentLegacyArgs = {
-                ...baseArgs,
-                p_member_id: null,
-                p_redeem_points: 0,
-            }
-            result = await sb.rpc('create_self_order', idempotentLegacyArgs)
-            if (isMissingIdempotencyRpc(result.error)) {
-                const { p_request_id: ___, ...legacyArgs } = idempotentLegacyArgs
-                result = await sb.rpc('create_self_order', legacyArgs)
-            }
-        }
-        const { data: created, error: orderErr } = result
-        if (orderErr) throw orderErr
+        const { data: created, error: functionError } = await sb.functions.invoke(
+            'create-order',
+            { body: orderRequest },
+        )
+        if (functionError) throw await readCreateOrderError(functionError)
         if (!created?.order_id || !created?.order_number) {
             throw new Error('Respons pesanan tidak lengkap')
         }
@@ -1399,7 +1384,16 @@ async function submitOrder() {
         renderMenu()
 
     } catch (err) {
-        showToast(humanizeError(err, 'Gagal mengirim pesanan. Coba lagi sebentar.'))
+        const message = humanizeError(err, 'Gagal mengirim pesanan. Coba lagi sebentar.')
+        const duration = [
+            'GEOLOCATION_PERMISSION_DENIED',
+            'GEOLOCATION_POSITION_UNAVAILABLE',
+            'GEOLOCATION_TIMEOUT',
+            'GEOLOCATION_UNSUPPORTED',
+            'OUT_OF_RANGE',
+            'LOW_ACCURACY',
+        ].includes(err?.code) ? 7000 : 2500
+        showToast(message, duration)
     } finally {
         btn.disabled = false
         btn.firstElementChild.textContent = 'Kirim pesanan'
@@ -1542,23 +1536,47 @@ function clearOrderRequestId() {
     try { sessionStorage.removeItem(pendingRequestKey()) }
     catch { /* tidak memengaruhi keberhasilan order */ }
 }
-function isMissingCanonicalOrderRpc(error) {
-    if (!error) return false
-    const text = `${error.code || ''} ${error.message || ''} ${error.details || ''}`.toLowerCase()
-    return error.code === 'PGRST202'
-        || error.code === '42883'
-        || (text.includes('submit_qr_order') && text.includes('function'))
-        || text.includes('schema cache')
+function getCurrentLocation() {
+    if (!navigator.geolocation?.getCurrentPosition) {
+        const error = new Error('Browser tidak mendukung fitur lokasi.')
+        error.code = 'GEOLOCATION_UNSUPPORTED'
+        return Promise.reject(error)
+    }
+
+    return new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+            position => resolve({
+                lat: position.coords.latitude,
+                lng: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+            }),
+            positionError => {
+                const error = new Error('Lokasi tidak dapat diambil.')
+                error.code = ({
+                    1: 'GEOLOCATION_PERMISSION_DENIED',
+                    2: 'GEOLOCATION_POSITION_UNAVAILABLE',
+                    3: 'GEOLOCATION_TIMEOUT',
+                })[positionError.code] || 'GEOLOCATION_POSITION_UNAVAILABLE'
+                reject(error)
+            },
+            { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+        )
+    })
 }
-function isMissingIdempotencyRpc(error) {
-    if (!error) return false
-    const text = `${error.code || ''} ${error.message || ''} ${error.details || ''}`.toLowerCase()
-    return error.code === 'PGRST202'
-        || error.code === '42883'
-        || (text.includes('create_self_order') && text.includes('p_request_id'))
-        || text.includes('could not find the function')
-        || text.includes('function public.create_self_order')
-        || text.includes('schema cache')
+
+async function readCreateOrderError(error) {
+    let responseBody = null
+    try {
+        if (typeof error?.context?.json === 'function') {
+            responseBody = await error.context.json()
+        }
+    } catch {
+        // A network error has no JSON response; use the SDK's safe message.
+    }
+    const result = new Error(responseBody?.message || error?.message || 'Pesanan gagal diproses.')
+    result.code = responseBody?.code || error?.code
+    result.distance_meters = responseBody?.distance_meters
+    return result
 }
 function fmt(n)          { return new Intl.NumberFormat('id-ID', { style:'currency', currency:'IDR', minimumFractionDigits:0 }).format(n) }
 
@@ -1568,6 +1586,31 @@ function humanizeError(err, fallback) {
     if (err) console.error('[error]', err)
     const code = err && err.code
     const text = `${(err && err.message) || ''} ${(err && err.details) || ''} ${(err && err.hint) || ''}`.toLowerCase()
+    if (code === 'GEOLOCATION_PERMISSION_DENIED')
+        return 'Izin lokasi ditolak. iPhone: buka Pengaturan > Privasi & Keamanan > Layanan Lokasi, izinkan Safari, lalu pilih Izinkan saat menggunakan. Android: buka Chrome > Setelan > Setelan situs > Lokasi, izinkan situs ini, dan aktifkan Lokasi di perangkat.'
+    if (code === 'GEOLOCATION_POSITION_UNAVAILABLE')
+        return 'Posisi tidak tersedia. Aktifkan GPS/Layanan Lokasi, pastikan izin lokasi untuk browser aktif, lalu coba lagi.'
+    if (code === 'GEOLOCATION_TIMEOUT')
+        return 'Pencarian lokasi terlalu lama. Aktifkan GPS presisi, pindah ke area terbuka, lalu coba lagi.'
+    if (code === 'GEOLOCATION_UNSUPPORTED')
+        return 'Browser ini tidak mendukung lokasi. Buka menu ini dengan Safari atau Chrome terbaru.'
+    if (code === 'LOW_ACCURACY')
+        return 'Lokasi belum cukup akurat. Aktifkan GPS presisi atau Lokasi Akurat di pengaturan perangkat, lalu coba lagi.'
+    if (code === 'OUT_OF_RANGE') {
+        const meters = Number(err.distance_meters)
+        const distance = Number.isFinite(meters)
+            ? meters >= 1000
+                ? `${(meters / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} km`
+                : `${Math.round(meters)} m`
+            : 'di luar jangkauan'
+        return `Kamu sekitar ${distance} dari lokasi kami. Pesanan QR hanya bisa dibuat di sekitar toko.`
+    }
+    if (code === 'RATE_LIMITED')
+        return 'Terlalu banyak percobaan. Tunggu satu menit lalu coba kembali.'
+    if (code === 'STORE_LOCATION_NOT_CONFIGURED')
+        return 'Lokasi toko belum siap. Silakan panggil petugas untuk memesan.'
+    if (code === 'INVALID_QR')
+        return 'QR meja tidak valid atau sudah tidak aktif. Silakan scan ulang.'
     if (text.includes('row-level security') || text.includes('permission') || text.includes('not authorized') || code === '42501')
         return 'Pesanan belum bisa diproses. Silakan panggil petugas.'
     if (code === '23505' || text.includes('duplicate'))
@@ -1601,12 +1644,12 @@ function humanizeError(err, fallback) {
     return fallback || 'Terjadi kesalahan. Coba lagi sebentar.'
 }
 
-function showToast(msg) {
+function showToast(msg, durationMs = 2500) {
     const t = el('toast')
     t.textContent = msg
     t.classList.remove('hidden')
     t.classList.add('show')
-    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.classList.add('hidden'), 300) }, 2500)
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.classList.add('hidden'), 300) }, durationMs)
 }
 
 function orderModeLabel(mode = state.orderMode) {

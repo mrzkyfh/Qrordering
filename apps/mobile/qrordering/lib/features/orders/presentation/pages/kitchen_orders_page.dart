@@ -137,90 +137,121 @@ class _TopBar extends StatelessWidget {
   final String staffName;
   final String staffRole;
   @override
-  Widget build(BuildContext context) => Container(
-    height: 64,
-    padding: const EdgeInsets.symmetric(horizontal: 24),
-    decoration: BoxDecoration(
-      color: kitchen ? const Color(0xFF15191C) : Colors.white,
-      border: Border(
-        bottom: BorderSide(
-          color: kitchen ? const Color(0xFF292E33) : const Color(0xFFE5E7EB),
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return Container(
+      height: 64,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24),
+      decoration: BoxDecoration(
+        color: kitchen ? const Color(0xFF15191C) : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: kitchen ? const Color(0xFF292E33) : const Color(0xFFE5E7EB),
+          ),
         ),
       ),
-    ),
-    child: Row(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.asset(
-            'assets/images/logo.png',
-            width: 36,
-            height: 36,
-            fit: BoxFit.cover,
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              'assets/images/logo.png',
+              width: 36,
+              height: 36,
+              fit: BoxFit.cover,
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        InkWell(
-          onTap: () => onMode(!kitchen),
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              kitchen ? 'Dapur' : 'Petugas',
-              style: TextStyle(
-                color: kitchen ? Colors.white : const Color(0xFF20242A),
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
+          SizedBox(width: compact ? 8 : 12),
+          Tooltip(
+            message: kitchen ? 'Kembali ke Petugas' : 'Buka tampilan Dapur',
+            child: OutlinedButton.icon(
+              onPressed: () => onMode(!kitchen),
+              icon: Icon(
+                kitchen ? Icons.point_of_sale_outlined : Icons.restaurant,
+                size: 18,
+              ),
+              label: Text(kitchen ? 'Petugas' : 'Dapur'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: kitchen
+                    ? Colors.white
+                    : const Color(0xFF0F766E),
+                side: BorderSide(
+                  color: kitchen
+                      ? Colors.white54
+                      : const Color(0xFF0F766E).withValues(alpha: 0.4),
+                ),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
             ),
           ),
-        ),
-        const Spacer(),
-        if (kitchen) ...[
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: Color(0xFF35E887),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Text('Terhubung', style: TextStyle(color: Colors.white60)),
-          const SizedBox(width: 24),
-          Text(
-            '${DateTime.now().hour.toString().padLeft(2, '0')}.${DateTime.now().minute.toString().padLeft(2, '0')}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ] else ...[
-          if (claimCount > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                '$claimCount klaim QRIS perlu dicek',
-                style: const TextStyle(
-                  color: Color(0xFF78350F),
-                  fontWeight: FontWeight.w800,
+          const Spacer(),
+          if (kitchen) ...[
+            Tooltip(
+              message: 'Terhubung',
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF35E887),
+                  shape: BoxShape.circle,
                 ),
               ),
             ),
-          if (claimCount > 0) const SizedBox(width: 18),
-          TextButton(
-            onPressed: () => context.go('/profile'),
-            child: Text('$staffName · $staffRole'),
-          ),
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              const Text('Terhubung', style: TextStyle(color: Colors.white60)),
+            ],
+            SizedBox(width: compact ? 10 : 24),
+            Text(
+              '${DateTime.now().hour.toString().padLeft(2, '0')}.${DateTime.now().minute.toString().padLeft(2, '0')}',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: compact ? 14 : 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ] else ...[
+            if (claimCount > 0)
+              Flexible(
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    compact
+                        ? '$claimCount QRIS'
+                        : '$claimCount klaim QRIS perlu dicek',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF78350F),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            if (claimCount > 0) SizedBox(width: compact ? 4 : 18),
+            Flexible(
+              child: TextButton(
+                onPressed: () => context.push('/profile'),
+                child: Text(
+                  '$staffName · $staffRole',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _Kitchen extends StatelessWidget {
@@ -237,34 +268,74 @@ class _Kitchen extends StatelessWidget {
         ready = orders.where((o) => o.status == OrderStatus.ready).toList();
     return LayoutBuilder(
       builder: (_, box) {
-        final w = box.maxWidth >= 900 ? (box.maxWidth - 80) / 3 : 350.0;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(24),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (box.maxWidth < 800) {
+          final laneWidth = box.maxWidth - 32;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
               _Lane(
                 title: 'ANTREAN',
                 color: const Color(0xFFFFCC22),
                 orders: queued,
-                width: w,
+                width: laneWidth,
+                scrollOrders: false,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(height: 24),
               _Lane(
                 title: 'DIPROSES',
                 color: const Color(0xFF4AA3FF),
                 orders: cooking,
-                width: w,
+                width: laneWidth,
+                scrollOrders: false,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(height: 24),
               _Lane(
                 title: 'SIAP DIANTAR',
                 color: const Color(0xFF35E887),
                 orders: ready,
-                width: w,
+                width: laneWidth,
+                scrollOrders: false,
               ),
             ],
+          );
+        }
+
+        final w = box.maxWidth >= 900 ? (box.maxWidth - 80) / 3 : 350.0;
+        final laneHeight = box.maxHeight > 48
+            ? box.maxHeight - 48
+            : box.maxHeight;
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              height: laneHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Lane(
+                    title: 'ANTREAN',
+                    color: const Color(0xFFFFCC22),
+                    orders: queued,
+                    width: w,
+                  ),
+                  const SizedBox(width: 16),
+                  _Lane(
+                    title: 'DIPROSES',
+                    color: const Color(0xFF4AA3FF),
+                    orders: cooking,
+                    width: w,
+                  ),
+                  const SizedBox(width: 16),
+                  _Lane(
+                    title: 'SIAP DIANTAR',
+                    color: const Color(0xFF35E887),
+                    orders: ready,
+                    width: w,
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -278,11 +349,13 @@ class _Lane extends StatelessWidget {
     required this.color,
     required this.orders,
     required this.width,
+    this.scrollOrders = true,
   });
   final String title;
   final Color color;
   final List<Order> orders;
   final double width;
+  final bool scrollOrders;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
@@ -311,28 +384,49 @@ class _Lane extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        if (orders.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(28),
-            decoration: BoxDecoration(
-              color: const Color(0xFF171B1E),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFF30363B)),
-            ),
-            child: const Text(
-              'Belum ada pesanan',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white38),
-            ),
-          )
-        else
-          for (final order in orders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _KitchenCard(order: order),
-            ),
+        if (scrollOrders) Expanded(child: _ordersList()) else _ordersColumn(),
       ],
+    ),
+  );
+
+  Widget _ordersList() => orders.isEmpty
+      ? _emptyLane()
+      : ListView(
+          padding: const EdgeInsets.only(bottom: 14),
+          children: [
+            for (final order in orders)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _KitchenCard(order: order),
+              ),
+          ],
+        );
+
+  Widget _ordersColumn() => orders.isEmpty
+      ? _emptyLane()
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final order in orders)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: _KitchenCard(order: order),
+              ),
+          ],
+        );
+
+  Widget _emptyLane() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(28),
+    decoration: BoxDecoration(
+      color: const Color(0xFF171B1E),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: const Color(0xFF30363B)),
+    ),
+    child: const Text(
+      'Belum ada pesanan',
+      textAlign: TextAlign.center,
+      style: TextStyle(color: Colors.white38),
     ),
   );
 }

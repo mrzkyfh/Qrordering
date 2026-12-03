@@ -23,3 +23,8 @@ entrypoint = "./functions/archive-orders/index.ts"
 enabled = true
 verify_jwt = true
 entrypoint = "./functions/transaction-archive/index.ts"
+
+[functions.create-order]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/create-order/index.ts"

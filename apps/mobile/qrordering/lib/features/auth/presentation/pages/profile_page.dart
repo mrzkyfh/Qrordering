@@ -68,7 +68,11 @@ class ProfilePage extends StatelessWidget {
               title: const Text('Pengaturan'),
               subtitle: const Text('Printer, koneksi, dan cetak otomatis'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.go('/settings'),
+              // `go` mengganti halaman Profil dalam riwayat router. Akibatnya
+              // tombol Back dari Pengaturan tidak punya tujuan dan langsung
+              // menutup aplikasi. Pengaturan adalah halaman turunan Profil,
+              // jadi harus ditumpuk agar Back kembali ke Profil.
+              onTap: () => context.push('/settings'),
             ),
           ),
           const SizedBox(height: 8),

@@ -33,8 +33,26 @@ if (!/data-image-fallback/.test(app) || !/installImageFallbacks/.test(app)) {
 if (!/persistSession:\s*false/.test(app)) {
   violations.push('Menu pelanggan harus selalu menggunakan sesi anon.')
 }
-if (!/p_table_token:\s*state\.tableToken/.test(app)) {
+if (!/Permissions-Policy:[^\n]*geolocation=\(self\)/i.test(headers)) {
+  violations.push('Browser harus diizinkan meminta geolocation untuk situs sendiri.')
+}
+if (!/table_token:\s*state\.tableToken/.test(app)) {
   violations.push('Pengiriman pesanan tidak menyertakan token meja.')
+}
+if (!/sb\.functions\.invoke\(\s*['"]create-order['"]/.test(app)) {
+  violations.push('Checkout harus mengirim pesanan ke Edge Function create-order.')
+}
+if (/sb\.rpc\(\s*['"](?:submit_qr_order|create_self_order)['"]/.test(app)) {
+  violations.push('Checkout tidak boleh melewati Edge Function melalui RPC publik.')
+}
+if (/SUPABASE_SERVICE_ROLE_KEY/.test(app)) {
+  violations.push('Service-role key tidak boleh ada di bundle pelanggan.')
+}
+if (!/getCurrentPosition/.test(app)
+    || !/enableHighAccuracy:\s*true/.test(app)
+    || !/timeout:\s*10_000/.test(app)
+    || !/maximumAge:\s*0/.test(app)) {
+  violations.push('Checkout harus meminta lokasi GPS presisi tanpa cache.')
 }
 if (!/id=["']initialCustomerName["'][^>]*\brequired\b/i.test(html)) {
   violations.push('Nama pemesan wajib diminta sebelum pelanggan masuk ke menu.')
@@ -70,7 +88,7 @@ if (!/PROMO HARI INI/.test(app) || !/menu-category-\$\{category\.id\}/.test(app)
 if (!/\.eq\('show_in_qr_menu', true\)/.test(app)) {
   violations.push('Jalur fallback menu pelanggan belum memfilter produk yang disembunyikan dari QR.')
 }
-if (!/p_request_id:\s*requestId/.test(app) || !/getOrCreateOrderRequestId/.test(app)) {
+if (!/request_id:\s*requestId/.test(app) || !/getOrCreateOrderRequestId/.test(app)) {
   violations.push('Pengiriman pesanan belum memiliki kunci idempotensi.')
 }
 if (!/if \(extrasRes\.error\) throw extrasRes\.error/.test(app)) {
