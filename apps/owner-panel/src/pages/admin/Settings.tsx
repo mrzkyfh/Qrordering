@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Building2, MapPin, PackageOpen, Percent, Printer } from 'lucide-react'
+import * as L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
+import markerIconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png'
+import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import { useOutlet } from '@/hooks/useOutlet'
 import { useUpdateOutlet } from '@/hooks/queries/useOutlets'
 import { supabase } from '@/lib/supabase'
@@ -28,6 +33,85 @@ type GeofenceFormState = {
 const initial: FormState = { name: '', address: '', timezone: 'Asia/Jakarta', currency: 'IDR', tax: 0, service: 0, taxActive: true, serviceActive: true, rounding: 0, paper: '80mm', autoPrint: false, footer: '', session: 120, lowStock: 5, autoClose: true }
 const initialGeofence: GeofenceFormState = { latitude: '', longitude: '', radiusMeters: '120', enabled: true }
 
+L.Icon.Default.mergeOptions({
+  iconUrl: markerIconUrl,
+  iconRetinaUrl: markerIconRetinaUrl,
+  shadowUrl: markerShadowUrl,
+})
+
+function LocationMapPicker({
+  latitude,
+  longitude,
+  onSelect,
+}: {
+  latitude: number | null
+  longitude: number | null
+  onSelect: (latitude: number, longitude: number) => void
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<L.Map | null>(null)
+  const markerRef = useRef<L.Marker | null>(null)
+  const setMarkerRef = useRef<((lat: number, lng: number, notify: boolean) => void) | null>(null)
+  const onSelectRef = useRef(onSelect)
+
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
+
+  useEffect(() => {
+    if (!containerRef.current) return
+    const map = L.map(containerRef.current).setView([1.5, 110], 4)
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    }).addTo(map)
+
+    const setMarker = (lat: number, lng: number, notify: boolean) => {
+      if (!markerRef.current) {
+        const marker = L.marker([lat, lng], { draggable: true }).addTo(map)
+        marker.on('dragend', () => {
+          const point = marker.getLatLng()
+          onSelectRef.current(point.lat, point.lng)
+        })
+        markerRef.current = marker
+      } else {
+        markerRef.current.setLatLng([lat, lng])
+      }
+
+      if (notify) onSelectRef.current(lat, lng)
+    }
+
+    setMarkerRef.current = setMarker
+    map.on('click', (event) => {
+      setMarker(event.latlng.lat, event.latlng.lng, true)
+      map.setView(event.latlng, Math.max(map.getZoom(), 16))
+    })
+    mapRef.current = map
+
+    return () => {
+      map.remove()
+      mapRef.current = null
+      markerRef.current = null
+      setMarkerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (latitude === null || longitude === null) {
+      markerRef.current?.remove()
+      markerRef.current = null
+      return
+    }
+    setMarkerRef.current?.(latitude, longitude, false)
+    if (mapRef.current) {
+      mapRef.current.setView([latitude, longitude], Math.max(mapRef.current.getZoom(), 16))
+    }
+  }, [latitude, longitude])
+
+  return <div ref={containerRef} className="h-64 w-full rounded-xl" aria-label="Pilih lokasi toko pada peta" />
+}
+
 export default function Settings() {
   const { activeOutlet, activeOutletId } = useOutlet()
   const update = useUpdateOutlet()
@@ -40,6 +124,18 @@ export default function Settings() {
   const [geofenceOutletId, setGeofenceOutletId] = useState<string | null>(null)
   const [geofenceLoadError, setGeofenceLoadError] = useState('')
   const canEditGeofence = geofenceReady && geofenceOutletId === activeOutletId
+  const previewLatitude = geofenceForm.latitude.trim() ? Number(geofenceForm.latitude) : null
+  const previewLongitude = geofenceForm.longitude.trim() ? Number(geofenceForm.longitude) : null
+  const validMapCoordinates = previewLatitude !== null
+    && previewLongitude !== null
+    && Number.isFinite(previewLatitude)
+    && Number.isFinite(previewLongitude)
+    && previewLatitude >= -90
+    && previewLatitude <= 90
+    && previewLongitude >= -180
+    && previewLongitude <= 180
+  const mapLatitude = validMapCoordinates ? previewLatitude : null
+  const mapLongitude = validMapCoordinates ? previewLongitude : null
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((old) => ({ ...old, [key]: value }))
 
   useEffect(() => {
@@ -176,7 +272,18 @@ export default function Settings() {
           <Field label="Longitude toko"><Input type="number" step="any" min={-180} max={180} value={geofenceForm.longitude} onChange={(event) => setGeofenceForm((old) => ({ ...old, longitude: event.target.value }))} placeholder="106.816666" disabled={!canEditGeofence || geofenceLoading} /></Field>
           <Field label="Radius pesanan (meter)"><Input type="number" step={1} min={10} max={50_000} value={geofenceForm.radiusMeters} onChange={(event) => setGeofenceForm((old) => ({ ...old, radiusMeters: event.target.value }))} disabled={!canEditGeofence || geofenceLoading} /></Field>
         </div>
-        <p className="text-sm text-muted-foreground">Masukkan koordinat secara manual. Di Google Maps, klik kanan lokasi toko untuk melihat latitude dan longitude.</p>
+        <p className="text-sm text-muted-foreground">Klik titik lokasi toko pada peta atau geser pin. Peta awal menampilkan Asia Tenggara; koordinat akan terisi otomatis.</p>
+        <div className="overflow-hidden rounded-xl border bg-muted">
+          <LocationMapPicker
+            latitude={mapLatitude}
+            longitude={mapLongitude}
+            onSelect={(latitude, longitude) => setGeofenceForm((old) => ({
+              ...old,
+              latitude: latitude.toFixed(6),
+              longitude: longitude.toFixed(6),
+            }))}
+          />
+        </div>
         <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
           <div><p className="text-sm font-medium">Aktifkan pembatasan lokasi</p><p className="text-sm text-muted-foreground">Pesanan QR hanya diterima dalam radius yang ditentukan.</p></div>
           <Switch checked={geofenceForm.enabled} onCheckedChange={(enabled) => setGeofenceForm((old) => ({ ...old, enabled }))} aria-label="Aktifkan pembatasan lokasi" disabled={!canEditGeofence || geofenceLoading} />
